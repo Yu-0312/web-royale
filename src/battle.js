@@ -113,7 +113,7 @@
     announce('城區決鬥開始！撐到最後就是贏家。');
     SFX.play('block');
     setPhase('battle');
-    PREP.open(B_keyword, { focus:false, chips:B_chips(S.me) });   // 決戰也能用講的：揮 / 丟 / 格檔 / 吃
+    VOICE_BATTLE.open(B_keyword, { focus:false, chips:B_chips(S.me) });   // 決戰也能用講的：揮 / 丟 / 格檔 / 吃
   }
   function makeCrate(x, y, supply){
     return { x, y, vx:0, vy:0, kbx:0, dropT:0, grounded:false, weapons:[], heals:[], armor:0, supply:!!supply, t:0 };

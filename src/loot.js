@@ -390,10 +390,10 @@
   // ---------- phase ----------
   PHASES.loot = {
     enter(){
-      announce('搜刮開始！站到定點，說出關鍵詞：拿取、跳、蹲、傳送；拿到東西還能說吃、揮、丟、格檔。');
+      announce('搜刮開始！直接喊關鍵詞：拿取、跳、蹲、傳送；拿到東西還能說吃、揮、丟、格檔。');
       addFeed('🔎 搜刮開始！站在東西旁喊「拿取」才會拿到', C.org);
       L_lastSec = 999; L_atkWarnT = -99; L_hintT = -9;
-      PREP.open(L_cmd);
+      VOICE_PREP.open(L_cmd);
     },
     update(dt){
       S.lootLeft -= dt;

@@ -768,16 +768,17 @@ async function generateThemes(opts={}){
 }
 </script>
 <script>
-/* ===== prep.js ===== */
+/* ===== voice.js ===== */
 /* =====================================================================
-   WEB ROYALE — prep.js
-   ① 備戰熱身（前導關卡）：開打前的訓練場，四個定點 + 四句關鍵詞
-   ② 關鍵詞指令列：拿取 / 跳 / 蹲 / 傳送 —— 站到定點說（或打）出來才會觸發
-   Exports: window.PREP = { open, close, setHint, submit }, PHASES.warmup
+   WEB ROYALE — voice.js
+   語音層：麥克風辨識、同義詞比對（含英文／簡體）、關鍵詞指令列 DOM、
+   以及共用的道具動作（吃／喝／揮／丟／格檔／躲避）。
+   每個畫面自己決定要聽哪些詞（見 voice-prep.js / voice-battle.js）。
+   Exports: window.PREP = { open, close, setHint, setChips, submit, match, seq, KW, voice, active }
+            window.ACT / ACT_chips / ACT_do
    ===================================================================== */
 'use strict';
 (function(){
-
   // ========== 0. 共用常數 ==========
   const P_FLOOR = 660;
   const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', dodge:'躲避', eat:'吃', swing:'揮', throw:'丟', block:'格檔' };
@@ -819,9 +820,13 @@ async function generateThemes(opts={}){
     }
     return out.toLowerCase();
   }
+  // 目前這個畫面要聽哪些詞（由各畫面自己決定，見 voice-prep.js / voice-battle.js）
+  let P_syn = P_SYN;
+  const P_WORDS_DEF = ['拿取', '跳', '蹲', '傳送', '躲避'];
+  let P_words = P_WORDS_DEF.slice();
   function P_match(raw){
     const s = P_norm(raw); if(!s) return '';
-    for(const pair of P_SYN){ const key = pair[0]; for(const wd of pair[1]) if(s.indexOf(wd) >= 0) return key; }
+    for(const pair of P_syn){ const key = pair[0]; for(const wd of pair[1]) if(s.indexOf(wd) >= 0) return key; }
     return '';
   }
 
@@ -920,12 +925,14 @@ async function generateThemes(opts={}){
     const text = String(raw == null ? '' : raw).trim();
     if(!text) return;
     const key = P_match(text);
-    if(!key){ P_fail('「' + text.slice(0, 8) + '」聽不懂。只能說：拿取、跳、蹲、傳送'); return; }
+    if(!key){ P_fail('「' + text.slice(0, 8) + '」聽不懂。這個畫面可以說：' + P_words.join('、')); return; }
     P_commit(key);
   }
 
   function P_open(handler, opts){
     opts = opts || {};
+    P_syn = opts.syn || P_SYN;                    // 每個畫面自己的關鍵詞表
+    P_words = opts.words || P_WORDS_DEF.slice();
     P_handler = handler || null;
     P_active = !!P_handler;
     P_hint = ''; P_paint();
@@ -1042,7 +1049,7 @@ async function generateThemes(opts={}){
     let rest = P_norm(raw); const out = [];
     for(let guard = 0; guard < 8 && rest; guard++){
       let best = null;
-      for(const pair of P_SYN){
+      for(const pair of P_syn){
         for(const wd of pair[1]){
           const i = rest.indexOf(wd);
           if(i < 0) continue;
@@ -1212,10 +1219,129 @@ async function generateThemes(opts={}){
     match: P_match,
     seq: P_seq,
     KW: P_KW,
+    SYN: P_SYN,
+    words(){ return P_words.slice(); },
     get voice(){ return P_voiceOn(); },
     get active(){ return P_active; },
   };
+})();
+</script>
+<script>
+/* ===== voice-prep.js ===== */
+/* =====================================================================
+   WEB ROYALE — voice-prep.js
+   備戰（熱身）＋搜刮兩個畫面的語音詞表：標準詞、超寬鬆同義詞、開啟／關閉。
+   決戰畫面有自己的詞表；voice.js 只留引擎與共用動作。
+   Exports: window.VOICE_PREP = { KW, SYN, WORDS, open, close }
+   ===================================================================== */
+'use strict';
+(function(){
+  // 畫面上顯示的標準詞（也是「聽不懂」提示裡列出的詞）
+  const VP_KW = {
+    take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', dodge:'躲避',
+    eat:'吃', swing:'揮', throw:'丟', block:'格檔',
+  };
+  // 完整同義詞表：[[key, [詞, 詞, ...]], ...]
+  // 比對前會去掉空白與標點、英文轉小寫（voice.js P_norm），所以英文寫小寫即可；
+  // 表順序 = PREP.match() 的優先序：「傳送」放最前面，「跳」放最後，
+  // 這樣「跳頁」算傳送、「跳」本身才算跳。
+  const VP_SYN = [
+    ['teleport', ['傳送門','傳送','傳','進門','進入','進去','換頁','跳頁','換下一頁','下一頁','下一個','走過去','過去','出發','傳過去','傳走','teleport','tp','next','portal']],
+    ['take',     ['拿取','拿起來','拿東西','拿一下','拿去','拿走','拿起','拿','撿起來','撿起','撿取','撿東西','撿','拾取','取走','收下','take','grab','pick up','pickup','pick','get']],
+    ['crouch',   ['蹲下來','蹲下','蹲低','蹲一下','下蹲','低身','蹲','crouch','duck','squat']],
+    ['dodge',    ['躲避','閃避','躲開','閃開','躲一下','躲','閃','回避','避開','dodge','evade','dash']],
+    ['eat',      ['吃掉','吃東西','吃一口','吃一下','吃','喝掉','喝一口','喝','補充','補血','補','eat','drink','heal']],
+    ['swing',    ['揮砍','揮舞','揮','砍','攻擊','打','揍','劈','出手','swing','attack','hit','strike']],
+    ['throw',    ['丟出去','扔出去','丟掉','丟出','投擲','丟','扔','砸','射','throw','toss','shoot']],
+    ['block',    ['格檔','格擋','擋住','擋下','防禦','防','舉盾','架招','擋','block','parry','guard','defend']],
+    ['jump',     ['跳起來','跳起','跳躍','起跳','往上跳','向上跳','跳一下','跳','蹦','躍','jump','hop']],
+  ];
+  // 「聽不懂」時列出的標準詞
+  const VP_WORDS = ['拿取','跳','蹲','傳送','躲避','吃','揮','丟','格檔'];
 
+  // 開啟這個畫面的語音控制；opts 照舊傳（chips / focus / …）
+  function open(handler, opts){
+    const P = window.PREP;
+    if(!P || typeof P.open !== 'function') return false;   // 沒有語音層就安靜失敗
+    P.open(handler, Object.assign({ syn: VP_SYN, words: VP_WORDS.slice() }, opts || {}));
+    return true;
+  }
+  function close(){
+    const P = window.PREP;
+    if(!P || typeof P.close !== 'function') return false;
+    P.close();
+    return true;
+  }
+
+  window.VOICE_PREP = {
+    KW: VP_KW,
+    SYN: VP_SYN,
+    WORDS: VP_WORDS,
+    open: open,
+    close: close,
+  };
+})();
+</script>
+<script>
+/* ===== voice-battle.js ===== */
+/* ===================================================================== */
+/*   WEB ROYALE — voice-battle.js                                        */
+/*   決戰（戰鬥）階段的語音關鍵詞表：同義詞、可用標準詞、指令列開關。       */
+/*   比對、辨識、指令列都還是 voice.js 的 PREP；這裡只決定「決戰要聽什麼」。 */
+/*   戰鬥沒有「拿取」：決戰階段喊拿取不算數。                               */
+/*   Exports: window.VOICE_BATTLE = { KW, SYN, WORDS, open(handler, opts), close() } */
+/* ===================================================================== */
+'use strict';
+(function(){
+  const V = {};
+
+  // 螢幕上顯示的標準詞（跟 voice.js 的 PREP.KW 一致）
+  V.KW = { swing:'揮', throw:'丟', block:'格檔', eat:'吃', dodge:'躲避', jump:'跳', crouch:'蹲', teleport:'傳送' };
+
+  // 決戰專用同義詞表：[[key, [詞, ...]], ...]。比對規則在 voice.js（取最左邊、最長的詞），
+  // 所以表裡不放大詞的碎片（例：不放單字「擋」以外的「格擋」之外的重疊詞）。
+  V.SYN = [
+    ['swing',    ['揮', '揮砍', '砍', '砍他', '攻擊', '打', '打他', '揍', '劈', '出手', '開打', 'swing', 'attack', 'hit', 'strike', 'punch']],
+    ['throw',    ['丟', '丟出去', '丟東西', '扔', '扔出去', '砸', '射', '投擲', '投', 'throw', 'toss', 'shoot', 'launch']],
+    ['block',    ['格檔', '格擋', '擋', '擋住', '擋下', '防禦', '防', '舉盾', '架招', '硬吃', 'block', 'parry', 'guard', 'defend', 'shield']],
+    ['eat',      ['吃', '吃掉', '吃東西', '喝', '喝掉', '喝一口', '補血', '回血', '吃補', 'eat', 'drink', 'heal', 'potion']],
+    ['dodge',    ['躲避', '閃避', '躲', '躲開', '閃', '閃開', '躲一下', '翻滾', 'dodge', 'evade', 'roll', 'dash']],
+    ['jump',     ['跳', '跳起來', '跳一下', '跳躍', '起跳', '往上跳', '向上跳', 'jump', 'hop', 'leap']],
+    ['crouch',   ['蹲', '蹲下', '蹲低', '下蹲', '蹲一下', 'crouch', 'duck', 'squat']],
+    ['teleport', ['傳送', '瞬移', '閃現', '移形', '消失', 'teleport', 'blink', 'warp']],
+  ];
+
+  // 聽不懂時提示裡列出的詞
+  V.WORDS = ['揮', '丟', '格檔', '吃', '躲避', '跳', '蹲', '傳送'];
+
+  // 只負責換詞表；指令列本身（DOM、麥克風、比對）都在 voice.js 的 PREP
+  V.open = function(handler, opts){
+    opts = opts || {};
+    if(!window.PREP) return;                       // 沒有語音層就安靜失敗
+    try{
+      PREP.open(handler, Object.assign({ syn:V.SYN, words:V.WORDS.slice() }, opts));
+    }catch(e){ console.error('[voice-battle] open', e); }
+  };
+  V.close = function(){
+    if(!window.PREP) return;
+    try{ PREP.close(); }catch(e){ console.error('[voice-battle] close', e); }
+  };
+
+  window.VOICE_BATTLE = V;
+})();
+</script>
+<script>
+/* ===== prep.js ===== */
+/* =====================================================================
+   WEB ROYALE — prep.js（畫面：備戰熱身）
+   訓練場：四個定點只是提示，任何時候喊關鍵詞都會動作。
+   Exports: PHASES.warmup
+   ===================================================================== */
+'use strict';
+(function(){
+  const P_FLOOR = 660;
+  const P_KW = window.PREP.KW;
+  const P_NUM = ['①', '②', '③', '④'];
   // ========== 5. 備戰熱身關卡 ==========
   const WU_KEYS = ['take', 'jump', 'crouch', 'teleport'];   // 熱身只教這 4 句
   const WU_PLAT = { x:300, y:520, w:400, h:92 };
@@ -1330,7 +1456,7 @@ async function generateThemes(opts={}){
     for(let i = 0; i < 4; i++){ ctx.beginPath(); ctx.arc(760 + i * 84, hy + hh - 14, 52 + i * 16, 0, 7); ctx.fill(); }
     drawEmoji('🎯', 928, hy + 62, 92, -0.08, 0.16);
     txt('備戰熱身', 40, hy + 56, 40, '#fff', 900);
-    txt('站到發光定點，說出關鍵詞，動作才會發生', 42, hy + 90, 17, 'rgba(255,255,255,.86)', 600);
+    txt('說出關鍵詞就會動作 —— 定點只是提示', 42, hy + 90, 17, 'rgba(255,255,255,.86)', 600);
     let px = 42;
     WU_KEYS.forEach((k, i) => {
       const s = P_NUM[i] + ' ' + P_KW[k];
@@ -1474,7 +1600,7 @@ async function generateThemes(opts={}){
     });
     y += 6;
     txt('關鍵詞用法', x0 + 16, y + 2, 13, '#fff', 800); y += 16;
-    const legend = [['拿取', '站在物件旁喊'], ['跳', '站跳躍點才跳'], ['蹲', '站平台往下穿'], ['傳送', '站傳送門前喊'], ['躲避', '隨時喊，隨機上下']];
+    const legend = [['拿取', '隨時都能拿'], ['跳', '隨時都能跳'], ['蹲', '隨時都能蹲'], ['傳送', '隨時都能傳送'], ['躲避', '隨機上下閃']];
     legend.forEach(l => {
       rr(x0 + 14, y, w - 28, 26, 8); ctx.fillStyle = '#141b2e'; ctx.fill();
       txt(l[0], x0 + 26, y + 18, 12, C.cyan, 900);
@@ -1482,7 +1608,7 @@ async function generateThemes(opts={}){
       y += 30;
     });
     y += 4;
-    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的；躲避隨時都能喊，拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
+    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。任何地方喊關鍵詞都會動作；躲避隨時能喊，拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
       txt(ln, x0 + 18, y + 4, 11, '#8d9bb8', 600); y += 15;
     }
     if(dockOpen()) drawDock();
@@ -1535,10 +1661,10 @@ async function generateThemes(opts={}){
     enter(){
       WU_reset();
       try{ SFX.play('alarm'); }catch(e){}
-      toast('備戰開始：站到定點喊出關鍵詞！', C.yel);
+      toast('備戰開始：喊出關鍵詞就會動作！', C.yel);
       addFeed('🎯 備戰熱身：拿取 → 跳 → 蹲 → 傳送', C.cyan);
-      announce('備戰熱身開始。站到定點，說出關鍵詞，動作才會發生。');
-      PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport','dodge'] });
+      announce('備戰熱身開始。任何時候說出關鍵詞，動作就會發生。');
+      VOICE_PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport','dodge'] });
     },
     update(dt){
       WU.t += dt;
@@ -1956,10 +2082,10 @@ async function generateThemes(opts={}){
   // ---------- phase ----------
   PHASES.loot = {
     enter(){
-      announce('搜刮開始！站到定點，說出關鍵詞：拿取、跳、蹲、傳送；拿到東西還能說吃、揮、丟、格檔。');
+      announce('搜刮開始！直接喊關鍵詞：拿取、跳、蹲、傳送；拿到東西還能說吃、揮、丟、格檔。');
       addFeed('🔎 搜刮開始！站在東西旁喊「拿取」才會拿到', C.org);
       L_lastSec = 999; L_atkWarnT = -99; L_hintT = -9;
-      PREP.open(L_cmd);
+      VOICE_PREP.open(L_cmd);
     },
     update(dt){
       S.lootLeft -= dt;
@@ -2360,7 +2486,7 @@ async function generateThemes(opts={}){
     announce('城區決鬥開始！撐到最後就是贏家。');
     SFX.play('block');
     setPhase('battle');
-    PREP.open(B_keyword, { focus:false, chips:B_chips(S.me) });   // 決戰也能用講的：揮 / 丟 / 格檔 / 吃
+    VOICE_BATTLE.open(B_keyword, { focus:false, chips:B_chips(S.me) });   // 決戰也能用講的：揮 / 丟 / 格檔 / 吃
   }
   function makeCrate(x, y, supply){
     return { x, y, vx:0, vy:0, kbx:0, dropT:0, grounded:false, weapons:[], heals:[], armor:0, supply:!!supply, t:0 };
@@ -3069,11 +3195,11 @@ async function generateThemes(opts={}){
 })();
 </script>
 <script>
-/* ===== ui.js ===== */
+/* ===== ui-kit.js ===== */
 /* =====================================================================
-   WEB ROYALE — ui.js  (agent C)
-   Lobby (DOM in #ui + animated canvas), generation screen, death panel,
-   results, pause menu. Exports: showDeathPanel, showResult (+ PHASES.lobby/gen).
+   WEB ROYALE — ui-kit.js
+   DOM 小工具、偏好設定、共用樣式。每個畫面檔（lobby / overlay）都用這一份。
+   Exports: window.UI = { root, el, add, btn, prefs, savePrefs, U_now, U_sleep }
    ===================================================================== */
 'use strict';
 (function(){
@@ -3191,13 +3317,27 @@ async function generateThemes(opts={}){
   function savePrefs(){ try{ localStorage.setItem('wr-name', prefs.name); localStorage.setItem('wr-settings', JSON.stringify({ players:prefs.players, loot:prefs.loot, sfx:prefs.sfx, tts:prefs.tts })); }catch(e){} }
   SFX.enabled = prefs.sfx;
 
+  window.UI = { root, el, add, btn, prefs, savePrefs, U_now, U_sleep };
+})();
+</script>
+<script>
+/* ===== lobby.js ===== */
+/* =====================================================================
+   WEB ROYALE — lobby.js（畫面：大廳 + 生成中）
+   首頁大廳、玩家人數／搜刮時間設定、生成等待畫面、開場。
+   Exports: window.UI_LOBBY = { playAgain, toLobby }
+   ===================================================================== */
+'use strict';
+(function(){
+  const { root, el, add, btn, prefs, savePrefs, U_now, U_sleep } = window.UI;
+  const hideAll = () => { if(window.UI_OVERLAY) window.UI_OVERLAY.hideAll(); };
   // ---------- lobby DOM ----------
   const lobby = el('div','wr-lobby'); lobby.setAttribute('role','main');
   // hero (left)
   const hero = el('div','wr-hero');
   const line = el('p','wr-line'); add(line, '網頁上看到的東西，', el('b',null,'就是你的武器'));
   const kline = el('p','wr-line'); kline.style.marginTop = '8px';
-  add(kline, '站到定點說出 ', el('b',null,'拿取 · 跳 · 蹲 · 傳送'), ' 才會動；隨時能說 ', el('b',null,'躲避'), '，拿到東西後說 ', el('b',null,'吃 · 揮 · 丟 · 格檔'), '。');
+  add(kline, '隨時說出 ', el('b',null,'拿取 · 跳 · 蹲 · 傳送'), ' 就會動；', el('b',null,'躲避'), ' 隨時能喊，拿到東西後說 ', el('b',null,'吃 · 揮 · 丟 · 格檔'), '。');
   const steps = el('div','wr-steps');
   [['1','備戰：學會 4 句關鍵詞'],['2','逛 50 個網頁，喊「拿取」撿武器'],['3','時間到，城區決戰到最後']].forEach(([n,t])=>{ const s=el('div','wr-step'); add(s, el('i',null,n), el('span',null,t)); steps.appendChild(s); });
   const keys = el('div','wr-keys'); add(keys, el('h3',null,'操作方式'));
@@ -3464,6 +3604,22 @@ async function generateThemes(opts={}){
     setTimeout(()=>{ try{ (U_ai ? bAI : bQuick).focus({ preventScroll:true }); }catch(e){} }, 0);
   }
 
+
+  window.UI_LOBBY = { playAgain, toLobby };
+})();
+</script>
+<script>
+/* ===== overlay.js ===== */
+/* =====================================================================
+   WEB ROYALE — overlay.js（畫面：淘汰／結算／暫停）
+   疊在遊戲上的面板與 Esc 暫停。
+   Exports: window.UI_OVERLAY = { hideAll }, window.showDeathPanel, window.showResult
+   ===================================================================== */
+'use strict';
+(function(){
+  const { root, el, add, btn } = window.UI;
+  const playAgain = () => { if(window.UI_LOBBY) window.UI_LOBBY.playAgain(); };
+  const toLobby   = () => { if(window.UI_LOBBY) window.UI_LOBBY.toLobby(); };
   // ---------- overlays ----------
   let deathEl = null, resultEl = null, pauseEl = null;
   function hideAll(){ for(const e of [deathEl, resultEl, pauseEl]) if(e) e.remove(); deathEl = resultEl = pauseEl = null; }
@@ -3536,6 +3692,9 @@ async function generateThemes(opts={}){
     if(ae && /INPUT|TEXTAREA/.test(ae.tagName)) return;   // 正在打關鍵詞
     e.preventDefault(); setPause(!pauseEl);
   });
+
+
+  window.UI_OVERLAY = { hideAll };
 
   // ---------- go ----------
   setPhase('lobby');

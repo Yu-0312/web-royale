@@ -36,6 +36,6 @@
 ## 檔案
 
 - `index.html` — 可直接開啟的單檔遊戲（由 `src/` 打包而成）
-- `src/` — 原始碼：`core.js` `content.js` `prep.js` `loot.js` `battle.js` `ui.js`、`CONTRACT.md`、`build.py`
+- `src/` — 原始碼（一個檔案一個畫面）：`core.js` `content.js` `voice.js` `voice-prep.js` `voice-battle.js` `prep.js` `loot.js` `battle.js` `ui-kit.js` `lobby.js` `overlay.js`、`CONTRACT.md`、`build.py`
 
 重新打包：`python3 src/build.py`（讀 `src/index.html`，把 6 個 script 內嵌成單檔）。

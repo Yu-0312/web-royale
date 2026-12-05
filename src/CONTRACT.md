@@ -23,12 +23,18 @@ A browser battle-royale for 2–10 players (MVP: 1 human + bots). All UI text is
 | `index.html` | lead | canvas `#cv` 1280×720 inside `#wrap`, DOM overlay `#ui`; loads scripts in order below |
 | `core.js` | lead | engine, shared helpers, HUD, time-up phase, main loop — READ IT, it is the API |
 | `content.js` | agent C | theme library, AI page generation, TTS announcer |
-| `prep.js` | lead | 關鍵詞指令列 (`window.PREP`) + 備戰熱身 phase; used by loot.js too |
-| `loot.js` | agent B | page building + loot phase |
-| `battle.js` | agent A | battle phase |
-| `ui.js` | agent C | lobby, generation screen, death panel, results, pause menu |
+| `voice.js` | lead | 語音引擎：麥克風辨識、簡→繁、同義詞比對、關鍵詞指令列 DOM (`window.PREP`)、共用道具動作 (`window.ACT`) |
+| `voice-prep.js` | lead | **備戰／搜刮**的語音詞表 + `VOICE_PREP.open(handler, opts)` |
+| `voice-battle.js` | lead | **決戰**的語音詞表 + `VOICE_BATTLE.open(handler, opts)`（決戰不聽「拿取」） |
+| `prep.js` | lead | 畫面：備戰熱身 phase (`PHASES.warmup`) |
+| `loot.js` | agent B | 畫面：網頁建構 + 搜刮 phase |
+| `battle.js` | agent A | 畫面：決戰 phase |
+| `ui-kit.js` | agent C | DOM 小工具、偏好設定、共用樣式 (`window.UI`) |
+| `lobby.js` | agent C | 畫面：大廳 + 生成中 (`PHASES.lobby` / `PHASES.gen`) |
+| `overlay.js` | agent C | 畫面：淘汰／結算／暫停 (`showDeathPanel`, `showResult`, `UI_OVERLAY`) |
 
-Load order: core.js → content.js → prep.js → loot.js → battle.js → ui.js. Plain globals, `'use strict'`, no modules, no external libraries.
+Load order: core.js → content.js → voice.js → voice-prep.js → voice-battle.js → prep.js → loot.js → battle.js → ui-kit.js → lobby.js → overlay.js. Plain globals, `'use strict'`, no modules, no external libraries.
+每個畫面各自決定要聽哪些詞（`PREP.open(handler, { syn, words, chips })`），所以備戰和決戰的語音是分開的：決戰喊「拿取」不會有反應，備戰喊「躲避」照樣能用。
 Wrap file-private helpers so names don't collide: prefix private globals with your file tag (`L_` loot, `B_` battle, `U_` ui, `CT_` content) or put them inside an IIFE and only export the contract names below.
 
 ## Coordinates

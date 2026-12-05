@@ -5,7 +5,7 @@ import pathlib, re, sys
 HERE = pathlib.Path(__file__).resolve().parent
 HTML = HERE / 'index.html'
 OUT = HERE.parent / 'Web Royale 網頁大逃殺.html'
-ORDER = ['core.js', 'content.js', 'prep.js', 'loot.js', 'battle.js', 'ui.js']
+ORDER = ['core.js', 'content.js', 'voice.js', 'voice-prep.js', 'voice-battle.js', 'prep.js', 'loot.js', 'battle.js', 'ui-kit.js', 'lobby.js', 'overlay.js']
 
 src = HTML.read_text(encoding='utf-8')
 blocks = []
