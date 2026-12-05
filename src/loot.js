@@ -287,7 +287,7 @@
       return { ok:true, msg:`傳送到 ${nm}` };
     }
     // 吃／揮／丟／格檔：任何時候都能喊，效果看身上有什麼
-    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block') return window.ACT_do(key, me);
+    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block' || key === 'dodge') return window.ACT_do(key, me);
     return { ok:false, msg:'未知的關鍵詞' };
   }
 
@@ -301,6 +301,7 @@
     if(L_padAt(me) || !me.grounded) push('jump');
     if(me.grounded && me.y < L_FLOOR - 4) push('crouch');
     if(L_doorAt(me)) push('teleport');
+    push('dodge');
     for(const k of window.ACT_chips(me)) push(k);
     return out.slice(0, 6);
   }

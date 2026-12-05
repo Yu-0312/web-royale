@@ -53,13 +53,14 @@ Physics: `stepPhysics(e, plats, floorY, minX, maxX, dt)`, one-way platforms `{x,
 - `window.PREP = { open(handler, opts), close(), setHint(key), setChips(list), submit(text), match(text), seq(raw), voice, KW, active }`.
   `open(handler)` shows the command bar and routes every command to `handler(key)` → `{ ok:boolean, msg:string }`;
   the bar prints `✔ msg` (green) or `✘ msg` (orange + shake). Keys are
-  `'take'|'jump'|'crouch'|'teleport'|'eat'|'swing'|'throw'|'block'`, the words are
-  `拿取 / 跳 / 蹲 / 傳送 / 吃 / 揮 / 丟 / 格檔` (synonyms + greedy tokenizer live in `P_SYN` / `P_seq`).
+  `'take'|'jump'|'crouch'|'teleport'|'dodge'|'eat'|'swing'|'throw'|'block'`, the words are
+  `拿取 / 跳 / 蹲 / 傳送 / 躲避 / 吃 / 揮 / 丟 / 格檔` (synonyms + greedy tokenizer live in `P_SYN` / `P_seq`).
   `opts.chips` seeds the visible chips, `opts.focus:false` keeps the keyboard on the game (battle) instead of the input.
   `setHint(key)` highlights the matching chip and rewrites the input placeholder to 「現在可以說：「X」」;
   `setChips(keys)` swaps the chip row (max 6) as the context changes. Refuses every command while `window.__WR_PAUSED`.
-- `window.ACT = { eat, swing, throwAway, block }` + `ACT_do(key, me)` / `ACT_chips(me)`: the per-item verbs shared by
-  warmup / loot / battle. 吃/喝 heals (`useHeal`) or turns into armor when HP is full; 丟/丟出去 throws the held weapon
+- `window.ACT = { eat, swing, throwAway, block, dodge }` + `ACT_do(key, me)` / `ACT_chips(me)`: the shared verbs.
+  躲避 (`dodge`) has no anchor: 50/50 it either pops the player up (`vy=-JUMP_V*0.92`) or ducks down
+  (`dropT` drop-through + `squatT` squash), gated by `me.dodgeCd` (0.5 s) — usable in warmup, loot and battle. 吃/喝 heals (`useHeal`) or turns into armor when HP is full; 丟/丟出去 throws the held weapon
   (consumes it); 揮 swings; 格檔 sets `blockT` (damage ×0.3).
 - Input paths: type + Enter in the bar, click a chip, or just speak. The mic is **always on** (continuous
   `zh-TW` Web Speech, auto-restart on `onend`, no press needed; 🎤 toggles it, preference in `localStorage` `wr_voice_on`).

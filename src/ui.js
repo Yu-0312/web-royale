@@ -16,6 +16,7 @@
   .wr-hide{display:none!important}
   .wr-lobby{position:absolute;inset:0;display:grid;grid-template-columns:1fr 500px;column-gap:56px;padding:44px 60px 34px 64px}
   .wr-hero{display:flex;flex-direction:column;min-width:0}
+  .wr-line b{white-space:nowrap}
   .wr-badge{align-self:flex-start;font-size:13px;font-weight:900;letter-spacing:.14em;color:#ffd23f;border:2px solid rgba(255,210,63,.55);border-radius:999px;padding:5px 14px;background:rgba(255,210,63,.08)}
   .wr-title{margin:14px 0 0;font-size:112px;line-height:.92;font-weight:900;letter-spacing:-.02em;font-style:italic;
     background:linear-gradient(100deg,#ffe066 0%,#ffb347 45%,#ff7a2f 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
@@ -124,12 +125,12 @@
   const hero = el('div','wr-hero');
   const line = el('p','wr-line'); add(line, '網頁上看到的東西，', el('b',null,'就是你的武器'));
   const kline = el('p','wr-line'); kline.style.marginTop = '8px';
-  add(kline, '備戰熱身：站到定點說出 ', el('b',null,'拿取 · 跳 · 蹲 · 傳送'), ' 才會動；拿到東西後還能說 ', el('b',null,'吃 · 揮 · 丟 · 格檔'), '。');
+  add(kline, '站到定點說出 ', el('b',null,'拿取 · 跳 · 蹲 · 傳送'), ' 才會動；隨時能說 ', el('b',null,'躲避'), '，拿到東西後說 ', el('b',null,'吃 · 揮 · 丟 · 格檔'), '。');
   const steps = el('div','wr-steps');
   [['1','備戰：學會 4 句關鍵詞'],['2','逛 50 個網頁，喊「拿取」撿武器'],['3','時間到，城區決戰到最後']].forEach(([n,t])=>{ const s=el('div','wr-step'); add(s, el('i',null,n), el('span',null,t)); steps.appendChild(s); });
   const keys = el('div','wr-keys'); add(keys, el('h3',null,'操作方式'));
   const ul = el('ul');
-  [[['A','D'],'左右移動'],[['Enter'],'輸入關鍵詞'],[['🎤'],'語音常開，直接說'],[['Q','H'],'換武器／補血'],[['吃','丟','格檔'],'食物／投擲／防禦'],[['Esc'],'暫停']]
+  [[['A','D'],'左右移動'],[['🎤'],'語音常開，直接說'],[['Q','H'],'換武器／補血'],[['吃','丟','格檔'],'食物／投擲／防禦'],[['躲避'],'隨機往上或往下閃'],[['Esc'],'暫停']]
     .forEach(([ks,label])=>{ const li=el('li'); ks.forEach((k,i)=>{ if(i) li.appendChild(document.createTextNode('/')); li.appendChild(el('kbd',null,k)); }); li.appendChild(el('span',null,label)); ul.appendChild(li); });
   keys.appendChild(ul);
   add(hero, el('div','wr-badge','BATTLE ROYALE · 2–10 人'), el('h1','wr-title','WEB ROYALE'), el('p','wr-sub','網頁大逃殺'), line, kline, steps, keys,
@@ -270,7 +271,7 @@
 
   // ---------- generation screen ----------
   let U_gen = null, U_busy = false;
-  const U_TIPS = ['提示：站在黃色跳躍點說「跳」，才會往上跳','提示：站在卡片或平台上說「蹲」，才會往下穿','提示：走近東西說「拿取」，換頁要說「傳送」','提示：語音一直開著，直接說「拿取／跳／蹲／傳送／吃／丟／格檔」就會動作（🎤 可關）','提示：護甲和補血道具也很重要，別只撿武器',
+  const U_TIPS = ['提示：站在黃色跳躍點說「跳」，才會往上跳','提示：站在卡片或平台上說「蹲」，才會往下穿','提示：走近東西說「拿取」，換頁要說「傳送」','提示：語音一直開著，直接說「拿取／跳／蹲／傳送／躲避／吃／丟／格檔」就會動作（🎤 可關）','提示：護甲和補血道具也很重要，別只撿武器',
     '提示：時間到後所有人會被傳送到城區決戰','提示：毒圈會從兩側往中間縮，別待在邊緣'];
   const skip = el('button','wr-skip wr-hide','跳過等待，用已生成的網頁開打'); skip.type='button'; root.appendChild(skip);
   PHASES.gen = {

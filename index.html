@@ -191,7 +191,7 @@ function botMove(e, dir, jump, drop, floorY){
   if(jump && e.grounded){ e.vy = -JUMP_V; }
   if(drop && e.grounded && e.y < floorY-1){ e.dropT = 0.25; }
 }
-function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); }
+function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); e.dodgeCd=Math.max(0,(e.dodgeCd||0)-dt); e.squatT=Math.max(0,(e.squatT||0)-dt); }
 // 格檔護盾的視覺（說「格檔」時亮起來）
 function drawBlockArc(sx, sy, t){
   const a = clamp(t/0.75, 0, 1), al = 0.25 + 0.6*a;
@@ -209,6 +209,7 @@ function drawChar(e, sx, sy, opts={}){
   const sc = (opts.sc||1)*CHAR_SC, face=e.face||1, air=!e.grounded, moving=Math.abs(e.vx)>1&&!air;
   const sw = moving ? Math.sin(performance.now()/1000*16 + e.id)*9 : 0;
   ctx.save(); ctx.globalAlpha *= (opts.alpha===undefined?1:opts.alpha); ctx.translate(sx,sy); ctx.scale(sc,sc);
+  if(e.squatT>0){ const k = clamp(e.squatT/0.32, 0, 1); ctx.scale(1+0.22*k, 1-0.3*k); }   // 往下躲的蹲低
   if(opts.rot){ ctx.translate(0,-30); ctx.rotate(opts.rot); ctx.translate(0,30); }
   if(!air && !opts.rot){ ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(0,1,20,5,0,0,7); ctx.fill(); }
   ctx.lineCap='round'; ctx.strokeStyle='#2a2f3d'; ctx.lineWidth=7; ctx.beginPath();
@@ -342,11 +343,11 @@ function drawSidebar(drawMini){
   if(S.phase==='battle'){
     txt('A/D 移動  W/空白 跳  S 下穿', x0+16, cy+20, 11, C.mut, 600);
     txt('J/點擊 攻擊  E 撿起/開箱  Q/1-3 換武器', x0+16, cy+38, 11, C.mut, 600);
-    txt('說：揮 丟 格檔 吃  H 補血  🎤 語音常開', x0+16, cy+56, 11, C.yel, 700);
+    txt('說：揮 丟 格檔 躲避 吃   H 補血', x0+16, cy+56, 11, C.yel, 700);
   } else {
     txt('A/D 移動   Enter 打字   🎤 語音常開', x0+16, cy+20, 11, C.mut, 600);
-    txt('說：拿取 跳 蹲 傳送 吃 揮 丟 格檔', x0+16, cy+38, 11, C.yel, 700);
-    txt('Q 換武器  H 補血  傷害／護盾都在右側', x0+16, cy+56, 11, C.mut, 600);
+    txt('說：拿取 跳 蹲 傳送 躲避', x0+16, cy+38, 11, C.yel, 700);
+    txt('吃 揮 丟 格檔 · Q 換武器 H 補血', x0+16, cy+56, 11, C.mut, 600);
   }
 }
 function wrapText(s, maxW, size){ ctx.font=`600 ${size}px ${FONT}`; const out=[]; let line='';
@@ -750,12 +751,13 @@ async function generateThemes(opts={}){
 
   // ========== 0. 共用常數 ==========
   const P_FLOOR = 660;
-  const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', eat:'吃', swing:'揮', throw:'丟', block:'格檔' };
-  const P_ORDER = ['take', 'jump', 'crouch', 'teleport', 'eat', 'swing', 'throw', 'block'];
+  const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', dodge:'躲避', eat:'吃', swing:'揮', throw:'丟', block:'格檔' };
+  const P_ORDER = ['take', 'jump', 'crouch', 'teleport', 'dodge', 'eat', 'swing', 'throw', 'block'];
   const P_NUM = ['①', '②', '③', '④'];
   // 每個動作用在哪裡（滑到按鈕上會顯示）
   const P_TIP = {
     take:'站在東西旁邊', jump:'站到黃色跳躍點', crouch:'站在平台／卡片上', teleport:'走到傳送門前',
+    dodge:'隨時都能喊：隨機往上一閃、或往下一鑽',
     eat:'吃掉身上的補血食物，血滿就轉成護盾', swing:'揮出手上的武器', throw:'把手上的東西丟出去（決戰時砸人）',
     block:'舉起武器格檔，傷害剩三成',
   };
@@ -766,6 +768,7 @@ async function generateThemes(opts={}){
     ['eat',      ['吃掉', '吃', '喝掉', '喝', '服用', '嗑', '咬', '啃', '飲']],
     ['swing',    ['揮舞', '揮砍', '揮', '砍', '攻擊', '揍', '敲', '打']],
     ['throw',    ['丟出去', '丟掉', '丟出', '扔出去', '扔', '砸', '投擲', '丟']],
+    ['dodge',    ['躲避', '閃避', '躲開', '閃開', '閃掉', '回避', '避開', '躲', '閃']],
     ['block',    ['格檔', '格擋', '擋下', '擋住', '防禦', '舉盾', '舉起', '擋']],
     ['crouch',   ['蹲下', '下蹲', '蹲低', '往下', '下去', '下來', '蹲']],
     ['jump',     ['跳躍', '起跳', '往上', '上去', '跳']],
@@ -947,6 +950,24 @@ async function generateThemes(opts={}){
       addBurst(me.space, me.x + me.face * 22, me.y - 44, '#ffd23f', 10);
       addFloat(me.space, me.x + me.face * 34, me.y - 58, it.emoji, C.yel, 24);
       return { ok:true, msg:'把 ' + it.emoji + it.name + ' 丟出去' + (S.phase === 'battle' ? '！' : '（決戰時可以砸人）') };
+    },
+    dodge(me){
+      if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
+      if((me.dodgeCd || 0) > 0) return { ok:false, msg:'剛閃過，喘一下再說' };
+      me.dodgeCd = 0.5;
+      addBurst(me.space, me.x, me.y - 8, C.cyan, 9);
+      const up = Math.random() < 0.5;
+      if(up){
+        me.vy = -JUMP_V * 0.92; me.grounded = false;
+        if(me.jumps !== undefined) me.jumps = Math.max(me.jumps, 1);
+        addFloat(me.space, me.x, me.y - 74, '躲避 ↑', C.cyan, 16);
+        try{ SFX.play('jump'); }catch(e){}
+        return { ok:true, msg:'往上一閃！' };
+      }
+      me.dropT = 0.3; me.vy = Math.max(me.vy, 560); me.grounded = false; me.squatT = 0.32;
+      addFloat(me.space, me.x, me.y - 74, '躲避 ↓', C.cyan, 16);
+      try{ SFX.play('jump'); }catch(e){}
+      return { ok:true, msg:'往下一鑽！' };
     },
     block(me){
       if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
@@ -1227,7 +1248,7 @@ async function generateThemes(opts={}){
       announce('備戰完成！傳送到搜刮戰場。');
       return { ok:true, msg:'備戰完成，傳送到搜刮戰場！' };
     }
-    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block') return ACT_do(key, me);
+    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block' || key === 'dodge') return ACT_do(key, me);
     return { ok:false, msg:'未知的關鍵詞' };
   }
 
@@ -1406,7 +1427,7 @@ async function generateThemes(opts={}){
     });
     y += 6;
     txt('關鍵詞用法', x0 + 16, y + 2, 13, '#fff', 800); y += 16;
-    const legend = [['拿取', '站在物件旁喊'], ['跳', '站跳躍點才跳'], ['蹲', '站平台往下穿'], ['傳送', '站傳送門前喊']];
+    const legend = [['拿取', '站在物件旁喊'], ['跳', '站跳躍點才跳'], ['蹲', '站平台往下穿'], ['傳送', '站傳送門前喊'], ['躲避', '隨時喊，隨機上下']];
     legend.forEach(l => {
       rr(x0 + 14, y, w - 28, 26, 8); ctx.fillStyle = '#141b2e'; ctx.fill();
       txt(l[0], x0 + 26, y + 18, 12, C.cyan, 900);
@@ -1414,7 +1435,7 @@ async function generateThemes(opts={}){
       y += 30;
     });
     y += 4;
-    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的；拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
+    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的；躲避隨時都能喊，拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
       txt(ln, x0 + 18, y + 4, 11, '#8d9bb8', 600); y += 15;
     }
     const cy = H - 92; ctx.fillStyle = '#0f1424'; ctx.fillRect(x0, cy, w, 92);
@@ -1470,7 +1491,7 @@ async function generateThemes(opts={}){
       toast('備戰開始：站到定點喊出關鍵詞！', C.yel);
       addFeed('🎯 備戰熱身：拿取 → 跳 → 蹲 → 傳送', C.cyan);
       announce('備戰熱身開始。站到定點，說出關鍵詞，動作才會發生。');
-      PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport'] });
+      PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport','dodge'] });
     },
     update(dt){
       WU.t += dt;
@@ -1785,7 +1806,7 @@ async function generateThemes(opts={}){
       return { ok:true, msg:`傳送到 ${nm}` };
     }
     // 吃／揮／丟／格檔：任何時候都能喊，效果看身上有什麼
-    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block') return window.ACT_do(key, me);
+    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block' || key === 'dodge') return window.ACT_do(key, me);
     return { ok:false, msg:'未知的關鍵詞' };
   }
 
@@ -1799,6 +1820,7 @@ async function generateThemes(opts={}){
     if(L_padAt(me) || !me.grounded) push('jump');
     if(me.grounded && me.y < L_FLOOR - 4) push('crouch');
     if(L_doorAt(me)) push('teleport');
+    push('dodge');
     for(const k of window.ACT_chips(me)) push(k);
     return out.slice(0, 6);
   }
@@ -2525,6 +2547,7 @@ async function generateThemes(opts={}){
       if(me.weapons[me.cur]) out.push('throw');
       out.push('block');
       if(me.heals.length) out.push('eat');
+      out.push('dodge');
     }
     return out;
   }
@@ -2533,6 +2556,7 @@ async function generateThemes(opts={}){
     if(!me || !me.alive) return { ok:false, msg:'已經倒下了' };
     if(!B || B.t < FREEZE) return { ok:false, msg:'準備中，等一下' };
     if(key === 'eat') return window.ACT.eat(me);
+    if(key === 'dodge') return window.ACT.dodge(me);
     if(key === 'swing'){
       const w = curWeapon(me);
       if(me.atkCd > 0) return { ok:false, msg:'還沒冷卻（' + w.name + '）' };
@@ -2973,6 +2997,7 @@ async function generateThemes(opts={}){
   .wr-hide{display:none!important}
   .wr-lobby{position:absolute;inset:0;display:grid;grid-template-columns:1fr 500px;column-gap:56px;padding:44px 60px 34px 64px}
   .wr-hero{display:flex;flex-direction:column;min-width:0}
+  .wr-line b{white-space:nowrap}
   .wr-badge{align-self:flex-start;font-size:13px;font-weight:900;letter-spacing:.14em;color:#ffd23f;border:2px solid rgba(255,210,63,.55);border-radius:999px;padding:5px 14px;background:rgba(255,210,63,.08)}
   .wr-title{margin:14px 0 0;font-size:112px;line-height:.92;font-weight:900;letter-spacing:-.02em;font-style:italic;
     background:linear-gradient(100deg,#ffe066 0%,#ffb347 45%,#ff7a2f 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
@@ -3081,12 +3106,12 @@ async function generateThemes(opts={}){
   const hero = el('div','wr-hero');
   const line = el('p','wr-line'); add(line, '網頁上看到的東西，', el('b',null,'就是你的武器'));
   const kline = el('p','wr-line'); kline.style.marginTop = '8px';
-  add(kline, '備戰熱身：站到定點說出 ', el('b',null,'拿取 · 跳 · 蹲 · 傳送'), ' 才會動；拿到東西後還能說 ', el('b',null,'吃 · 揮 · 丟 · 格檔'), '。');
+  add(kline, '站到定點說出 ', el('b',null,'拿取 · 跳 · 蹲 · 傳送'), ' 才會動；隨時能說 ', el('b',null,'躲避'), '，拿到東西後說 ', el('b',null,'吃 · 揮 · 丟 · 格檔'), '。');
   const steps = el('div','wr-steps');
   [['1','備戰：學會 4 句關鍵詞'],['2','逛 50 個網頁，喊「拿取」撿武器'],['3','時間到，城區決戰到最後']].forEach(([n,t])=>{ const s=el('div','wr-step'); add(s, el('i',null,n), el('span',null,t)); steps.appendChild(s); });
   const keys = el('div','wr-keys'); add(keys, el('h3',null,'操作方式'));
   const ul = el('ul');
-  [[['A','D'],'左右移動'],[['Enter'],'輸入關鍵詞'],[['🎤'],'語音常開，直接說'],[['Q','H'],'換武器／補血'],[['吃','丟','格檔'],'食物／投擲／防禦'],[['Esc'],'暫停']]
+  [[['A','D'],'左右移動'],[['🎤'],'語音常開，直接說'],[['Q','H'],'換武器／補血'],[['吃','丟','格檔'],'食物／投擲／防禦'],[['躲避'],'隨機往上或往下閃'],[['Esc'],'暫停']]
     .forEach(([ks,label])=>{ const li=el('li'); ks.forEach((k,i)=>{ if(i) li.appendChild(document.createTextNode('/')); li.appendChild(el('kbd',null,k)); }); li.appendChild(el('span',null,label)); ul.appendChild(li); });
   keys.appendChild(ul);
   add(hero, el('div','wr-badge','BATTLE ROYALE · 2–10 人'), el('h1','wr-title','WEB ROYALE'), el('p','wr-sub','網頁大逃殺'), line, kline, steps, keys,
@@ -3227,7 +3252,7 @@ async function generateThemes(opts={}){
 
   // ---------- generation screen ----------
   let U_gen = null, U_busy = false;
-  const U_TIPS = ['提示：站在黃色跳躍點說「跳」，才會往上跳','提示：站在卡片或平台上說「蹲」，才會往下穿','提示：走近東西說「拿取」，換頁要說「傳送」','提示：語音一直開著，直接說「拿取／跳／蹲／傳送／吃／丟／格檔」就會動作（🎤 可關）','提示：護甲和補血道具也很重要，別只撿武器',
+  const U_TIPS = ['提示：站在黃色跳躍點說「跳」，才會往上跳','提示：站在卡片或平台上說「蹲」，才會往下穿','提示：走近東西說「拿取」，換頁要說「傳送」','提示：語音一直開著，直接說「拿取／跳／蹲／傳送／躲避／吃／丟／格檔」就會動作（🎤 可關）','提示：護甲和補血道具也很重要，別只撿武器',
     '提示：時間到後所有人會被傳送到城區決戰','提示：毒圈會從兩側往中間縮，別待在邊緣'];
   const skip = el('button','wr-skip wr-hide','跳過等待，用已生成的網頁開打'); skip.type='button'; root.appendChild(skip);
   PHASES.gen = {

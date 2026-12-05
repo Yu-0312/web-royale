@@ -360,6 +360,7 @@
       if(me.weapons[me.cur]) out.push('throw');
       out.push('block');
       if(me.heals.length) out.push('eat');
+      out.push('dodge');
     }
     return out;
   }
@@ -368,6 +369,7 @@
     if(!me || !me.alive) return { ok:false, msg:'已經倒下了' };
     if(!B || B.t < FREEZE) return { ok:false, msg:'準備中，等一下' };
     if(key === 'eat') return window.ACT.eat(me);
+    if(key === 'dodge') return window.ACT.dodge(me);
     if(key === 'swing'){
       const w = curWeapon(me);
       if(me.atkCd > 0) return { ok:false, msg:'還沒冷卻（' + w.name + '）' };

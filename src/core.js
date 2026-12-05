@@ -167,7 +167,7 @@ function botMove(e, dir, jump, drop, floorY){
   if(jump && e.grounded){ e.vy = -JUMP_V; }
   if(drop && e.grounded && e.y < floorY-1){ e.dropT = 0.25; }
 }
-function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); }
+function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); e.dodgeCd=Math.max(0,(e.dodgeCd||0)-dt); e.squatT=Math.max(0,(e.squatT||0)-dt); }
 // 格檔護盾的視覺（說「格檔」時亮起來）
 function drawBlockArc(sx, sy, t){
   const a = clamp(t/0.75, 0, 1), al = 0.25 + 0.6*a;
@@ -185,6 +185,7 @@ function drawChar(e, sx, sy, opts={}){
   const sc = (opts.sc||1)*CHAR_SC, face=e.face||1, air=!e.grounded, moving=Math.abs(e.vx)>1&&!air;
   const sw = moving ? Math.sin(performance.now()/1000*16 + e.id)*9 : 0;
   ctx.save(); ctx.globalAlpha *= (opts.alpha===undefined?1:opts.alpha); ctx.translate(sx,sy); ctx.scale(sc,sc);
+  if(e.squatT>0){ const k = clamp(e.squatT/0.32, 0, 1); ctx.scale(1+0.22*k, 1-0.3*k); }   // 往下躲的蹲低
   if(opts.rot){ ctx.translate(0,-30); ctx.rotate(opts.rot); ctx.translate(0,30); }
   if(!air && !opts.rot){ ctx.fillStyle='rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(0,1,20,5,0,0,7); ctx.fill(); }
   ctx.lineCap='round'; ctx.strokeStyle='#2a2f3d'; ctx.lineWidth=7; ctx.beginPath();
@@ -318,11 +319,11 @@ function drawSidebar(drawMini){
   if(S.phase==='battle'){
     txt('A/D 移動  W/空白 跳  S 下穿', x0+16, cy+20, 11, C.mut, 600);
     txt('J/點擊 攻擊  E 撿起/開箱  Q/1-3 換武器', x0+16, cy+38, 11, C.mut, 600);
-    txt('說：揮 丟 格檔 吃  H 補血  🎤 語音常開', x0+16, cy+56, 11, C.yel, 700);
+    txt('說：揮 丟 格檔 躲避 吃   H 補血', x0+16, cy+56, 11, C.yel, 700);
   } else {
     txt('A/D 移動   Enter 打字   🎤 語音常開', x0+16, cy+20, 11, C.mut, 600);
-    txt('說：拿取 跳 蹲 傳送 吃 揮 丟 格檔', x0+16, cy+38, 11, C.yel, 700);
-    txt('Q 換武器  H 補血  傷害／護盾都在右側', x0+16, cy+56, 11, C.mut, 600);
+    txt('說：拿取 跳 蹲 傳送 躲避', x0+16, cy+38, 11, C.yel, 700);
+    txt('吃 揮 丟 格檔 · Q 換武器 H 補血', x0+16, cy+56, 11, C.mut, 600);
   }
 }
 function wrapText(s, maxW, size){ ctx.font=`600 ${size}px ${FONT}`; const out=[]; let line='';

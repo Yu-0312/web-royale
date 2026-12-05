@@ -9,12 +9,13 @@
 
   // ========== 0. 共用常數 ==========
   const P_FLOOR = 660;
-  const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', eat:'吃', swing:'揮', throw:'丟', block:'格檔' };
-  const P_ORDER = ['take', 'jump', 'crouch', 'teleport', 'eat', 'swing', 'throw', 'block'];
+  const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', dodge:'躲避', eat:'吃', swing:'揮', throw:'丟', block:'格檔' };
+  const P_ORDER = ['take', 'jump', 'crouch', 'teleport', 'dodge', 'eat', 'swing', 'throw', 'block'];
   const P_NUM = ['①', '②', '③', '④'];
   // 每個動作用在哪裡（滑到按鈕上會顯示）
   const P_TIP = {
     take:'站在東西旁邊', jump:'站到黃色跳躍點', crouch:'站在平台／卡片上', teleport:'走到傳送門前',
+    dodge:'隨時都能喊：隨機往上一閃、或往下一鑽',
     eat:'吃掉身上的補血食物，血滿就轉成護盾', swing:'揮出手上的武器', throw:'把手上的東西丟出去（決戰時砸人）',
     block:'舉起武器格檔，傷害剩三成',
   };
@@ -25,6 +26,7 @@
     ['eat',      ['吃掉', '吃', '喝掉', '喝', '服用', '嗑', '咬', '啃', '飲']],
     ['swing',    ['揮舞', '揮砍', '揮', '砍', '攻擊', '揍', '敲', '打']],
     ['throw',    ['丟出去', '丟掉', '丟出', '扔出去', '扔', '砸', '投擲', '丟']],
+    ['dodge',    ['躲避', '閃避', '躲開', '閃開', '閃掉', '回避', '避開', '躲', '閃']],
     ['block',    ['格檔', '格擋', '擋下', '擋住', '防禦', '舉盾', '舉起', '擋']],
     ['crouch',   ['蹲下', '下蹲', '蹲低', '往下', '下去', '下來', '蹲']],
     ['jump',     ['跳躍', '起跳', '往上', '上去', '跳']],
@@ -206,6 +208,24 @@
       addBurst(me.space, me.x + me.face * 22, me.y - 44, '#ffd23f', 10);
       addFloat(me.space, me.x + me.face * 34, me.y - 58, it.emoji, C.yel, 24);
       return { ok:true, msg:'把 ' + it.emoji + it.name + ' 丟出去' + (S.phase === 'battle' ? '！' : '（決戰時可以砸人）') };
+    },
+    dodge(me){
+      if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
+      if((me.dodgeCd || 0) > 0) return { ok:false, msg:'剛閃過，喘一下再說' };
+      me.dodgeCd = 0.5;
+      addBurst(me.space, me.x, me.y - 8, C.cyan, 9);
+      const up = Math.random() < 0.5;
+      if(up){
+        me.vy = -JUMP_V * 0.92; me.grounded = false;
+        if(me.jumps !== undefined) me.jumps = Math.max(me.jumps, 1);
+        addFloat(me.space, me.x, me.y - 74, '躲避 ↑', C.cyan, 16);
+        try{ SFX.play('jump'); }catch(e){}
+        return { ok:true, msg:'往上一閃！' };
+      }
+      me.dropT = 0.3; me.vy = Math.max(me.vy, 560); me.grounded = false; me.squatT = 0.32;
+      addFloat(me.space, me.x, me.y - 74, '躲避 ↓', C.cyan, 16);
+      try{ SFX.play('jump'); }catch(e){}
+      return { ok:true, msg:'往下一鑽！' };
     },
     block(me){
       if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
@@ -486,7 +506,7 @@
       announce('備戰完成！傳送到搜刮戰場。');
       return { ok:true, msg:'備戰完成，傳送到搜刮戰場！' };
     }
-    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block') return ACT_do(key, me);
+    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block' || key === 'dodge') return ACT_do(key, me);
     return { ok:false, msg:'未知的關鍵詞' };
   }
 
@@ -665,7 +685,7 @@
     });
     y += 6;
     txt('關鍵詞用法', x0 + 16, y + 2, 13, '#fff', 800); y += 16;
-    const legend = [['拿取', '站在物件旁喊'], ['跳', '站跳躍點才跳'], ['蹲', '站平台往下穿'], ['傳送', '站傳送門前喊']];
+    const legend = [['拿取', '站在物件旁喊'], ['跳', '站跳躍點才跳'], ['蹲', '站平台往下穿'], ['傳送', '站傳送門前喊'], ['躲避', '隨時喊，隨機上下']];
     legend.forEach(l => {
       rr(x0 + 14, y, w - 28, 26, 8); ctx.fillStyle = '#141b2e'; ctx.fill();
       txt(l[0], x0 + 26, y + 18, 12, C.cyan, 900);
@@ -673,7 +693,7 @@
       y += 30;
     });
     y += 4;
-    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的；拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
+    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的；躲避隨時都能喊，拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
       txt(ln, x0 + 18, y + 4, 11, '#8d9bb8', 600); y += 15;
     }
     const cy = H - 92; ctx.fillStyle = '#0f1424'; ctx.fillRect(x0, cy, w, 92);
@@ -729,7 +749,7 @@
       toast('備戰開始：站到定點喊出關鍵詞！', C.yel);
       addFeed('🎯 備戰熱身：拿取 → 跳 → 蹲 → 傳送', C.cyan);
       announce('備戰熱身開始。站到定點，說出關鍵詞，動作才會發生。');
-      PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport'] });
+      PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport','dodge'] });
     },
     update(dt){
       WU.t += dt;
