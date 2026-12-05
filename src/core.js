@@ -10,7 +10,7 @@ const PW = 1040;                  // play viewport width (left part); sidebar = 
 const TOP = 44;                   // browser-chrome / HUD bar height at the top
 const GRAV = 2200, JUMP_V = 820, SPEED = 270;   // jump height ≈ 153px
 const ENT_W = 26, ENT_H = 46;     // entity hitbox (x = centre, y = feet)
-const CHAR_SC = 0.62;             // drawChar scale (character ≈ 48px tall)
+const CHAR_SC = 0.74;             // drawChar scale (character ≈ 57px tall; hitbox stays ENT_W×ENT_H)
 const FONT = '"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",system-ui,sans-serif';
 const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
 const C = { bg:'#0b0f1a', panel:'#141a2a', panel2:'#1c2438', org:'#ff8a3d', cyan:'#3ad0ff', yel:'#ffd23f', red:'#ff4d5e', grn:'#3ddc84', mut:'#8d9bb8', armor:'#5aa9ff' };
@@ -167,7 +167,7 @@ function botMove(e, dir, jump, drop, floorY){
   if(jump && e.grounded){ e.vy = -JUMP_V; }
   if(drop && e.grounded && e.y < floorY-1){ e.dropT = 0.25; }
 }
-function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); e.dodgeCd=Math.max(0,(e.dodgeCd||0)-dt); e.squatT=Math.max(0,(e.squatT||0)-dt); }
+function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); e.dodgeCd=Math.max(0,(e.dodgeCd||0)-dt); e.blinkCd=Math.max(0,(e.blinkCd||0)-dt); e.squatT=Math.max(0,(e.squatT||0)-dt); }
 // 格檔護盾的視覺（說「格檔」時亮起來）
 function drawBlockArc(sx, sy, t){
   const a = clamp(t/0.75, 0, 1), al = 0.25 + 0.6*a;
@@ -210,13 +210,21 @@ function drawChar(e, sx, sy, opts={}){
   if(e.hurtT>0){ const g=ctx.createRadialGradient(0,-45,5,0,-45,55); g.addColorStop(0,`rgba(255,255,255,${e.hurtT/0.2*0.9})`); g.addColorStop(1,'rgba(255,255,255,0)'); ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,-45,55,0,7); ctx.fill(); }
   ctx.restore();
   if(opts.label!==false){
-    const ly = sy - 112*sc - 4; const lw = txtW(e.name,13,800)+14;
+    const isMe = e===S.me, hb = !!opts.hpBar;
+    const ly = sy - 112*sc - (hb?12:4); const lw = txtW(e.name,14,900)+16;
     ctx.save(); ctx.globalAlpha *= (opts.alpha===undefined?1:opts.alpha);
-    rr(sx-lw/2, ly-16, lw, 20, 10); ctx.fillStyle = e===S.me ? C.yel : 'rgba(10,14,24,.8)'; ctx.fill();
-    txt(e.name, sx, ly-1, 13, e===S.me ? '#141824' : e.color, 800, 'center');
-    if(opts.hpBar){ const bw=40; rr(sx-bw/2, ly+6, bw, 5, 2); ctx.fillStyle='rgba(0,0,0,.55)'; ctx.fill();
-      rr(sx-bw/2, ly+6, bw*clamp(e.hp/100,0,1), 5, 2); ctx.fillStyle = e.hp>50?C.grn:e.hp>25?C.yel:C.red; ctx.fill();
-      if(e.armor>0){ rr(sx-bw/2, ly+12, bw*clamp(e.armor/100,0,1), 3, 1.5); ctx.fillStyle=C.armor; ctx.fill(); } }
+    if(isMe && e.alive){   // bobbing marker so you always find yourself
+      const by = ly - 26 + Math.sin(performance.now()/1000*5)*3;
+      ctx.fillStyle=C.yel; ctx.strokeStyle='#141824'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.moveTo(sx-8,by); ctx.lineTo(sx+8,by); ctx.lineTo(sx,by+9); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    rr(sx-lw/2, ly-17, lw, 22, 11); ctx.fillStyle = isMe ? C.yel : 'rgba(10,14,24,.86)'; ctx.fill();
+    ctx.strokeStyle = isMe ? '#141824' : e.color; ctx.lineWidth = 1.5; ctx.stroke();
+    txt(e.name, sx, ly-1, 14, isMe ? '#141824' : '#fff', 900, 'center');
+    if(hb){ const bw=50, by=ly+9;
+      rr(sx-bw/2-1.5, by-1.5, bw+3, 10, 4); ctx.fillStyle='rgba(10,14,24,.85)'; ctx.fill();
+      rr(sx-bw/2, by, bw*clamp(e.hp/100,0,1), e.armor>0?4.5:7, 2.5); ctx.fillStyle = e.hp>50?C.grn:e.hp>25?C.yel:C.red; ctx.fill();
+      if(e.armor>0){ rr(sx-bw/2, by+5, bw*clamp(e.armor/100,0,1), 2.5, 1.2); ctx.fillStyle=C.armor; ctx.fill(); } }
     ctx.restore();
   }
 }
@@ -292,12 +300,17 @@ function drawSidebar(drawMini){
   rr(x0+16,y,w-32,10,5); ctx.fillStyle='#232c45'; ctx.fill(); if(me.armor>0){ rr(x0+16,y,(w-32)*clamp(me.armor/100,0,1),10,5); ctx.fillStyle=C.armor; ctx.fill(); }
   txt(`護甲 ${Math.ceil(me.armor)}`, x0+w-16, y+9, 11, '#cfe3ff', 700, 'right'); y+=20;
   // weapons
+  const KCOL={melee:'#ff8a3d',throw:'#3ad0ff',ranged:'#a77bff'}, KNAME={melee:'近戰',throw:'投擲',ranged:'遠程'};
   for(let i=0;i<3;i++){ const wpn=me.weapons[i]; const sel = i===me.cur && wpn;
-    rr(x0+16,y,w-32,40,8); ctx.fillStyle=sel?'#2b3350':'#1a2034'; ctx.fill(); if(sel){ ctx.strokeStyle=C.yel; ctx.lineWidth=2; ctx.stroke(); }
-    txt(String(i+1), x0+26, y+25, 12, C.mut, 800);
-    if(wpn){ drawEmoji(wpn.emoji, x0+52, y+20, 24); txt(wpn.name, x0+72, y+18, 14, '#fff', 800);
-      txt(wpn.kind==='melee'?`近戰 ${wpn.dmg}`:`${wpn.kind==='throw'?'投擲':'遠程'} ${wpn.dmg} · 剩 ${wpn.ammo}`, x0+72, y+34, 11, C.mut, 600); }
-    else txt('空', x0+72, y+25, 13, '#46557a', 600);
+    rr(x0+16,y,w-32,40,9);
+    if(wpn){ ctx.fillStyle=sel?'#2b3350':'#1a2034'; ctx.fill(); if(sel){ ctx.strokeStyle=C.yel; ctx.lineWidth=2; ctx.stroke(); } }
+    else { ctx.save(); ctx.setLineDash([4,4]); ctx.strokeStyle='#2a3352'; ctx.lineWidth=1.5; ctx.stroke(); ctx.restore(); }
+    txt(String(i+1), x0+27, y+25, 12, sel?C.yel:C.mut, 900, 'center');
+    if(wpn){ rr(x0+38,y+6,28,28,7); ctx.fillStyle='rgba(255,255,255,.06)'; ctx.fill(); drawEmoji(wpn.emoji, x0+52, y+20, 22);
+      txt(wpn.name, x0+74, y+18, 14, '#fff', 800);
+      const kc=KCOL[wpn.kind]||C.mut; rr(x0+74,y+24,30,13,6); ctx.fillStyle=kc; ctx.fill(); txt(KNAME[wpn.kind]||'', x0+89, y+34, 9.5, '#0b0f1a', 900, 'center');
+      txt(`傷害 ${wpn.dmg}${wpn.ammo===Infinity?'':' · 剩 '+wpn.ammo}`, x0+110, y+34, 11, C.mut, 700); }
+    else txt('空欄位', x0+48, y+25, 12, '#3c4a6c', 700);
     y+=44; }
   // heals
   rr(x0+16,y,w-32,30,8); ctx.fillStyle='#1a2034'; ctx.fill();
@@ -310,10 +323,12 @@ function drawSidebar(drawMini){
   if(drawMini) drawMini(x0+22,y+6,w-44,108);
   y+=130;
   // feed
+  const dock = dockOpen(), feedEnd = dock ? DOCK_Y-6 : H-70;
   txt('動態', x0+16, y+14, 14, '#fff', 800); y+=22;
-  ctx.save(); ctx.beginPath(); ctx.rect(x0+10,y-4,w-20,H-y-74); ctx.clip();
-  for(const f of S.feed.slice(0,9)){ const lines=wrapText(f.text, w-40, 12); for(const ln of lines){ txt(ln, x0+18, y+12, 12, f.color, 600); y+=16; } y+=6; if(y>H-80) break; }
+  ctx.save(); ctx.beginPath(); ctx.rect(x0+10,y-4,w-20,feedEnd-y+4); ctx.clip();
+  for(const f of S.feed.slice(0,9)){ const lines=wrapText(f.text, w-40, 12); for(const ln of lines){ txt(ln, x0+18, y+12, 12, f.color, 600); y+=16; } y+=6; if(y>feedEnd) break; }
   ctx.restore();
+  if(dock){ drawDock(); return; }
   // controls
   const cy=H-66; ctx.fillStyle='#0f1424'; ctx.fillRect(x0,cy,w,66);
   if(S.phase==='battle'){
@@ -325,6 +340,20 @@ function drawSidebar(drawMini){
     txt('說：拿取 跳 蹲 傳送 躲避', x0+16, cy+38, 11, C.yel, 700);
     txt('吃 揮 丟 格檔 · Q 換武器 H 補血', x0+16, cy+56, 11, C.mut, 600);
   }
+}
+// Keyword dock: bottom of the sidebar. prep.js positions its DOM command bar (input + mic + chips) inside it.
+const DOCK_Y = 540;
+const dockOpen = () => !!(window.PREP && window.PREP.active);
+function drawDock(){
+  const x0=PW, w=W-PW;
+  ctx.fillStyle=C.panel; ctx.fillRect(x0,DOCK_Y-4,w,H-DOCK_Y+4);
+  rr(x0+8,DOCK_Y,w-16,H-DOCK_Y-8,12); ctx.fillStyle='#0d1222'; ctx.fill(); ctx.strokeStyle='#26304d'; ctx.lineWidth=1.5; ctx.stroke();
+  txt('關鍵詞', x0+20, DOCK_Y+21, 13, '#fff', 900);
+  const on = !!(window.PREP && window.PREP.voice);
+  if(on){ const p=0.5+0.5*Math.sin(S.time*6); ctx.fillStyle=`rgba(61,220,132,${0.35+0.65*p})`; ctx.beginPath(); ctx.arc(x0+w-74,DOCK_Y+16,4,0,7); ctx.fill(); }
+  txt(on?'聆聽中':'語音關閉', x0+w-20, DOCK_Y+21, 11, on?C.grn:C.mut, 800, 'right');
+  const tip = S.phase==='battle' ? 'A/D 移動 · W 跳 · J 攻擊 · E 開箱' : 'A/D 移動 · Enter 打字 · 點按鈕也可以';
+  txt(tip, x0+w/2, H-17, 10.5, '#6f7d9e', 700, 'center');
 }
 function wrapText(s, maxW, size){ ctx.font=`600 ${size}px ${FONT}`; const out=[]; let line='';
   for(const ch of s){ if(ctx.measureText(line+ch).width>maxW){ out.push(line); line=ch; } else line+=ch; } if(line) out.push(line); return out; }

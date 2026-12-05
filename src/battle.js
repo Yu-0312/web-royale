@@ -38,10 +38,13 @@
 
   let B = null;          // === S.battle
   let CACHE = null;      // static background canvases
+  // camera: zoomed-in view that follows the focus both ways (characters read bigger)
+  const ZOOM = 1.2, VW = PW / ZOOM, VH = (H - TOP) / ZOOM;
+  const camTargetY = f => clamp(f.y - VH * 0.68, TOP, H - VH);
 
   // ---------- helpers ----------
   const aliveEnts = () => S.ents.filter(e => e.alive && e.space === 'battle');
-  const onScreen = x => B && x > B.camX - 80 && x < B.camX + PW + 80;
+  const onScreen = x => B && x > B.camX - 80 && x < B.camX + VW + 80;
   const wScore = w => w ? (w.dmg / w.cd) * (w.kind === 'melee' ? 1 : 1.15) : 0;
   function platAbove(x, y){
     for(const p of B.plats) if(x > p.x + 4 && x < p.x + p.w - 4 && p.y < y - 20 && p.y >= y - 135) return p;
@@ -104,7 +107,8 @@
       if(adefs.length && r() < 0.35) c.armor = armorValue(pick(r, adefs));
       B.crates.push(c);
     });
-    B.camX = clamp((S.me ? S.me.x : WORLD / 2) - PW / 2, 0, WORLD - PW);
+    B.camX = clamp((S.me ? S.me.x : WORLD / 2) - VW / 2, 0, WORLD - VW);
+    B.camY = S.me ? camTargetY(S.me) : H - VH;
     addFeed('⚔️ 城區決鬥開始！', C.red);
     announce('城區決鬥開始！撐到最後就是贏家。');
     SFX.play('block');
@@ -370,6 +374,28 @@
     if(!B || B.t < FREEZE) return { ok:false, msg:'準備中，等一下' };
     if(key === 'eat') return window.ACT.eat(me);
     if(key === 'dodge') return window.ACT.dodge(me);
+    if(key === 'jump'){
+      if(me.grounded){ me.vy = -JUMP_V; me.grounded = false; me.jumps = 1;
+        try{ SFX.play('jump'); }catch(e){} return { ok:true, msg:'跳起來！' }; }
+      if((me.jumps || 0) < 2){ me.vy = -JUMP_V * 0.9; me.jumps = 2;
+        addBurst(me.space, me.x, me.y - 30, C.cyan, 10);
+        try{ SFX.play('jump'); }catch(e){} return { ok:true, msg:'二段跳！' }; }
+      return { ok:false, msg:'已經在空中了' };
+    }
+    if(key === 'crouch'){
+      me.dropT = 0.3; me.squatT = 0.32; me.grounded = false; me.vy = Math.max(me.vy, 80);
+      try{ SFX.play('jump'); }catch(e){}
+      return { ok:true, msg:'蹲下！' };
+    }
+    if(key === 'teleport'){
+      if((me.blinkCd || 0) > 0) return { ok:false, msg:'剛傳送完，喘一下' };
+      me.blinkCd = 1.2;
+      addBurst(me.space, me.x, me.y - 24, C.cyan, 12);
+      me.x = clamp(me.x + me.face * 150, 40, PW - 40);
+      addBurst(me.space, me.x, me.y - 24, C.cyan, 12);
+      try{ SFX.play('portal'); }catch(e){}
+      return { ok:true, msg:'傳送閃開！' };
+    }
     if(key === 'swing'){
       const w = curWeapon(me);
       if(me.atkCd > 0) return { ok:false, msg:'還沒冷卻（' + w.name + '）' };
@@ -484,8 +510,10 @@
     }
     // camera
     const focus = me.alive ? me : (B.winner || B.spec || me);
-    const tx = clamp(focus.x - PW / 2, 0, WORLD - PW);
-    B.camX += (tx - B.camX) * Math.min(1, dt * (me.alive ? 10 : 4));
+    const tx = clamp(focus.x - VW / 2, 0, WORLD - VW), k = Math.min(1, dt * (me.alive ? 10 : 4));
+    B.camX += (tx - B.camX) * k;
+    if(B.camY === undefined) B.camY = camTargetY(focus);
+    B.camY += (camTargetY(focus) - B.camY) * Math.min(1, dt * 5);
   }
 
   // =====================================================================
@@ -632,17 +660,18 @@
   // =====================================================================
   function drawWorld(camX){
     const k = CACHE.k;
-    ctx.fillStyle = CACHE.sky; ctx.fillRect(0, TOP, PW, H - TOP);
+    ctx.fillStyle = CACHE.sky; ctx.fillRect(0, TOP, VW, H - TOP);
     ctx.fillStyle = '#fff';
     for(const s of CACHE.stars){ ctx.globalAlpha = 0.35 + 0.35 * Math.sin(S.time * 1.5 + s[3]); ctx.fillRect(s[0], s[1], s[2], s[2]); }
     ctx.globalAlpha = 1;
     const sunX = 640 - camX * 0.08, sg = ctx.createRadialGradient(sunX, 590, 10, sunX, 590, 190);
     sg.addColorStop(0, 'rgba(255,236,190,.95)'); sg.addColorStop(0.25, 'rgba(255,170,110,.5)'); sg.addColorStop(1, 'rgba(255,140,100,0)');
     ctx.fillStyle = sg; ctx.fillRect(sunX - 190, 400, 380, 240);
-    const lay = (img, f) => { const sx = camX * f; ctx.drawImage(img, sx * k, 0, PW * k, LAYER_H * k, 0, LAYER_Y, PW, LAYER_H); };
+    const lay = (img, f) => { const sx = camX * f; ctx.drawImage(img, sx * k, 0, VW * k, LAYER_H * k, 0, LAYER_Y, VW, LAYER_H); };
     lay(CACHE.far, FAR_F); lay(CACHE.mid, MID_F);
     const sx = Math.max(0, camX);
-    ctx.drawImage(CACHE.world, sx * k, 0, PW * k, (H - TOP) * k, 0, TOP, PW, H - TOP);
+    const sw = Math.min(VW, WORLD - sx);
+    ctx.drawImage(CACHE.world, sx * k, 0, sw * k, (H - TOP) * k, 0, TOP, sw, H - TOP);
     // live details: clock hands, neon blink on billboard
     const tw = BLD.find(b => b.clock), cx = tw.x + tw.w / 2 - camX, cy = tw.top + 62;
     if(cx > -60 && cx < PW + 60){
@@ -667,14 +696,14 @@
       ctx.fillStyle = g; ctx.fillRect(Math.min(edge, edge - dir * 40), TOP, 40, H - TOP);
       ctx.fillStyle = '#e8c8ff'; ctx.fillRect(edge - 1.5, TOP, 3, H - TOP);
     };
-    if(L > 0) side(0, Math.min(L, PW), L, -1);
-    if(R < PW) side(Math.max(0, R), PW, R, 1);
+    if(L > 0) side(0, Math.min(L, VW), L, -1);
+    if(R < VW) side(Math.max(0, R), VW, R, 1);
   }
 
   function drawCrates(camX){
     const me = S.me, nc = me.alive && !me.bot ? nearCrate(me) : null;
     for(const c of B.crates){
-      const sx = c.x - camX; if(sx < -40 || sx > PW + 40) continue;
+      const sx = c.x - camX; if(sx < -40 || sx > VW + 40) continue;
       const y = c.y;
       ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(sx, y + 1, 18, 4, 0, 0, 7); ctx.fill();
       rr(sx - 16, y - 26, 32, 26, 4); ctx.fillStyle = c.supply ? '#3a6fb0' : '#a0703c'; ctx.fill(); ctx.strokeStyle = c.supply ? '#18304f' : '#4e3218'; ctx.lineWidth = 2.5; ctx.stroke();
@@ -693,7 +722,7 @@
 
   function drawProjs(camX){
     for(const p of B.projs){
-      const sx = p.x - camX; if(sx < -40 || sx > PW + 40) continue;
+      const sx = p.x - camX; if(sx < -40 || sx > VW + 40) continue;
       if(p.kind === 'ranged'){
         const d = Math.sign(p.vx), g = ctx.createLinearGradient(sx - d * 60, 0, sx, 0);
         g.addColorStop(0, 'rgba(255,230,140,0)'); g.addColorStop(1, 'rgba(255,230,140,.85)');
@@ -712,7 +741,7 @@
     ctx.fillStyle = 'rgba(150,70,255,.45)';
     ctx.fillRect(x, y + 12, B.zl * sc, h); ctx.fillRect(x + B.zr * sc, y + 12, w - B.zr * sc, h);
     ctx.fillStyle = '#e8c8ff'; ctx.fillRect(x + B.zl * sc - 1, y + 12, 2, h); ctx.fillRect(x + B.zr * sc - 1, y + 12, 2, h);
-    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.strokeRect(x + B.camX * sc + 0.5, y + 12.5, PW * sc - 1, h - 13);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.strokeRect(x + B.camX * sc + 0.5, y + 12.5, VW * sc - 1, h - 13);
     for(const c of B.crates){ ctx.fillStyle = c.supply ? '#5aa9ff' : '#d79a52'; ctx.fillRect(x + c.x * sc - 2, my(c.y) - 4, 4, 4); }
     for(const e of aliveEnts()){
       const ex = x + e.x * sc, ey = my(e.y) - 3;
@@ -729,13 +758,14 @@
     const me = S.me, alive = aliveEnts();
     const camX = B.camX + (B.shake ? (Math.random() - 0.5) * B.shake : 0);
     ctx.save(); ctx.beginPath(); ctx.rect(0, TOP, PW, H - TOP); ctx.clip();
+    ctx.save(); ctx.translate(0, TOP); ctx.scale(ZOOM, ZOOM); ctx.translate(0, -(B.camY === undefined ? H - VH : B.camY));
     drawWorld(camX);
     drawCrates(camX);
     // entities: dead first, then alive, me on top
     const list = S.ents.filter(e => e.space === 'battle');
     list.sort((a, b) => (a.alive - b.alive) || ((a === me) - (b === me)));
     for(const e of list){
-      const sx = e.x - camX; if(sx < -60 || sx > PW + 60) continue;
+      const sx = e.x - camX; if(sx < -60 || sx > VW + 60) continue;
       if(e.alive){
         drawChar(e, sx, e.y, { hpBar:true });
         if(e.blockT > 0) drawBlockArc(sx, e.y, e.blockT);
@@ -748,6 +778,7 @@
     drawProjs(camX);
     drawZone(camX);
     drawFx('battle', camX);
+    ctx.restore();   // back to screen space for overlays
     // outside-zone vignette for the human
     if(me.alive && (me.x < B.zl || me.x > B.zr)){
       ctx.fillStyle = `rgba(140,40,230,${0.18 + 0.1 * Math.sin(S.time * 8)})`; ctx.fillRect(0, TOP, PW, H - TOP);

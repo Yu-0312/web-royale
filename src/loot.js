@@ -250,26 +250,35 @@
     if(S.phase !== 'loot') return { ok:false, msg:'現在不能使用' };
     if(!me || !me.alive) return { ok:false, msg:'你已經出局了' };
     if(key === 'take'){
-      const it = L_nearItem(me);
-      if(!it) return { ok:false, msg:'旁邊沒有東西，走近發光的物件再說「拿取」' };
+      let it = L_nearItem(me);
+      if(!it){
+        const p = S.pages[me.page];
+        let bd = 1e9;
+        for(const o of (p ? p.items : [])){
+          if(o.taken) continue;
+          const d = Math.abs(o.x - me.x) + Math.abs(o.y - me.y) * 0.5;
+          if(d < bd){ bd = d; it = o; }
+        }
+      }
+      if(!it) return { ok:false, msg:'這一頁沒東西了，說「傳送」去下一頁' };
       const res = L_take(me, it, true);
       L_near = null;
       try{ SFX.play('pickup'); }catch(e){}
       return { ok:true, msg:`拿取 ${it.def.emoji} ${it.def.name} · ${res}` };
     }
     if(key === 'jump'){
-      if(L_padAt(me)){
+      if(me.grounded){
         me.vy = -JUMP_V; me.grounded = false; me.jumps = 1;
         try{ SFX.play('jump'); }catch(e){}
         return { ok:true, msg:'起跳！空中再喊一次「跳」＝ 二段跳' };
       }
-      if(!me.grounded && me.jumps > 0 && me.jumps < 2){
+      if((me.jumps || 0) < 2){
         me.vy = -JUMP_V*0.9; me.jumps = 2;
         addBurst(me.space, me.x, me.y-30, C.cyan, 10);
         try{ SFX.play('jump'); }catch(e){}
         return { ok:true, msg:'二段跳！' };
       }
-      return { ok:false, msg:'要站到黃色「跳躍點」上說「跳」才會往上跳' };
+      return { ok:false, msg:'已經在空中了，落地再喊「跳」' };
     }
     if(key === 'crouch'){
       if(me.grounded && me.y < L_FLOOR-4){
@@ -277,11 +286,15 @@
         try{ SFX.play('jump'); }catch(e){}
         return { ok:true, msg:'往下穿過平台！' };
       }
-      return { ok:false, msg:'要站在平台或卡片上說「蹲」，才會往下穿' };
+      me.squatT = 0.32;
+      try{ SFX.play('jump'); }catch(e){}
+      return { ok:true, msg:'蹲低！站在平台、卡片上一樣會往下穿' };
     }
     if(key === 'teleport'){
-      const po = L_doorAt(me);
-      if(!po) return { ok:false, msg:'要走到傳送門前（地面發光的門）說「傳送」' };
+      const p = S.pages[me.page];
+      if(!p || !p.portals.length) return { ok:false, msg:'這一頁沒有傳送門' };
+      let po = L_doorAt(me), bd = 1e9;
+      if(!po) for(const o of p.portals){ const d = Math.abs(o.x - me.x); if(d < bd){ bd = d; po = o; } }
       const nm = S.pages[po.to].name;
       L_enter(me, po); L_near = null;
       return { ok:true, msg:`傳送到 ${nm}` };
@@ -617,7 +630,7 @@
     if(L_near && L_near.type === 'item'){
       const it = L_near.item, s = `說：拿取 ${it.def.emoji} ${it.def.name}`;
       // item right under/beside the player's body → put the bubble above the player's head instead of covering them
-      if(Math.abs(it.x - me.x) < 70 && it.y > me.y - 110 && it.y < me.y + 90) L_bubble(s, me.x, Math.min(me.y, it.y) - 96, C.yel);
+      if(Math.abs(it.x - me.x) < 70 && it.y > me.y - 110 && it.y < me.y + 90) L_bubble(s, me.x, Math.min(me.y, it.y) - 126, C.yel);
       else L_bubble(s, it.x, it.y - it.size*0.65 - 6, C.yel);
       return;
     }
