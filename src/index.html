@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web Royale 網頁大逃殺</title>
+<style>
+/* VOICE playful arcade · IDEA a browser window that turns into a battle royale · PICTURE the live game canvas
+   COLOUR deep night navy, orange + yellow accents · TYPE system CJK sans, heavy weights · LAYOUT fixed 16:9 stage scaled to fit */
+html,body{margin:0;height:100%;background:#05070d;overflow:hidden;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:#fff}
+#wrap{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:0 0}
+#cv{position:absolute;inset:0;width:1280px;height:720px;display:block}
+#ui{position:absolute;inset:0;pointer-events:none}
+#ui > *{pointer-events:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv" width="1280" height="720" aria-label="Web Royale 遊戲畫面"></canvas>
+  <div id="ui"></div>
+</div>
+<script src="core.js"></script>
+<script src="content.js"></script>
+<script src="prep.js"></script>
+<script src="loot.js"></script>
+<script src="battle.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
