@@ -9,13 +9,23 @@
 
   // ========== 0. 共用常數 ==========
   const P_FLOOR = 660;
-  const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送' };
-  const P_ORDER = ['take', 'jump', 'crouch', 'teleport'];
+  const P_KW = { take:'拿取', jump:'跳', crouch:'蹲', teleport:'傳送', eat:'吃', swing:'揮', throw:'丟', block:'格檔' };
+  const P_ORDER = ['take', 'jump', 'crouch', 'teleport', 'eat', 'swing', 'throw', 'block'];
   const P_NUM = ['①', '②', '③', '④'];
+  // 每個動作用在哪裡（滑到按鈕上會顯示）
+  const P_TIP = {
+    take:'站在東西旁邊', jump:'站到黃色跳躍點', crouch:'站在平台／卡片上', teleport:'走到傳送門前',
+    eat:'吃掉身上的補血食物，血滿就轉成護盾', swing:'揮出手上的武器', throw:'把手上的東西丟出去（決戰時砸人）',
+    block:'舉起武器格檔，傷害剩三成',
+  };
   // 同義詞（順序 = 優先序）：先判斷傳送，避免「跳頁」被當成「跳」
   const P_SYN = [
     ['teleport', ['傳送', '進入', '進門', '跳頁', '換頁', '過去', '出發']],
     ['take',     ['拿取', '拿走', '拿起', '拿', '撿起', '撿取', '拾取', '取走', '收下']],
+    ['eat',      ['吃掉', '吃', '喝掉', '喝', '服用', '嗑', '咬', '啃', '飲']],
+    ['swing',    ['揮舞', '揮砍', '揮', '砍', '攻擊', '揍', '敲', '打']],
+    ['throw',    ['丟出去', '丟掉', '丟出', '扔出去', '扔', '砸', '投擲', '丟']],
+    ['block',    ['格檔', '格擋', '擋下', '擋住', '防禦', '舉盾', '舉起', '擋']],
     ['crouch',   ['蹲下', '下蹲', '蹲低', '往下', '下去', '下來', '蹲']],
     ['jump',     ['跳躍', '起跳', '往上', '上去', '跳']],
   ];
@@ -40,12 +50,12 @@
   const css = `
   .wr-cmd{position:absolute;left:450px;top:7px;width:440px;height:30px;display:none;align-items:center;gap:6px;font-family:${FONT};box-sizing:border-box;z-index:5}
   .wr-cmd.wr-on{display:flex}
-  .wr-chips{display:flex;gap:5px;flex:none}
-  .wr-chip{height:26px;padding:0 9px;border-radius:9px;border:1.5px solid #c4ccdb;background:#dfe4ee;color:#2b3346;font:900 13px ${FONT};cursor:pointer;line-height:1;transition:background .12s,box-shadow .12s,transform .08s}
+  .wr-chips{display:flex;gap:4px;flex:none;overflow:hidden}
+  .wr-chip{height:26px;padding:0 8px;border-radius:9px;border:1.5px solid #c4ccdb;background:#dfe4ee;color:#2b3346;font:900 13px ${FONT};cursor:pointer;line-height:1;transition:background .12s,box-shadow .12s,transform .08s}
   .wr-chip:hover{background:#cfd7e6}
   .wr-chip:active{transform:translateY(1px)}
   .wr-chip.hot{background:#ffd23f;border-color:#e0a300;color:#141824;box-shadow:0 0 0 3px rgba(255,210,63,.5)}
-  .wr-cin{flex:1;min-width:80px;height:26px;border-radius:13px;border:1.5px solid #c4ccdb;background:#fff;color:#182034;font:700 14px ${FONT};padding:0 12px;outline:none;box-sizing:border-box}
+  .wr-cin{flex:1;min-width:64px;height:26px;border-radius:13px;border:1.5px solid #c4ccdb;background:#fff;color:#182034;font:700 14px ${FONT};padding:0 12px;outline:none;box-sizing:border-box}
   .wr-cin::placeholder{color:#8d97ab;font-weight:600;font-size:13px}
   .wr-cin:focus{border-color:#ff8a3d;box-shadow:0 0 0 3px rgba(255,138,61,.32)}
   .wr-mic{flex:none;width:30px;height:26px;border-radius:9px;border:1.5px solid #c4ccdb;background:#e9edf5;cursor:pointer;font-size:13px;line-height:1;display:grid;place-items:center;padding:0}
@@ -64,18 +74,32 @@
   P_bar.setAttribute('aria-label', '關鍵詞指令列');
   const P_chipWrap = document.createElement('div'); P_chipWrap.className = 'wr-chips';
   const P_chips = {};
-  P_ORDER.forEach(k => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'wr-chip'; b.textContent = P_KW[k];
-    b.title = '說「' + P_KW[k] + '」—— 要站到對應的定點才會觸發';
-    b.addEventListener('mousedown', e => e.preventDefault());
-    b.addEventListener('click', () => { try{ SFX.ensure(); }catch(e){} P_commit(k); });
-    P_chipWrap.appendChild(b); P_chips[k] = b;
-  });
+  let P_chipKeys = [];
+  // 指令列只顯示「現在真的能做的事」（滑過去也有說明）
+  function P_buildChips(keys){
+    P_chipKeys = (keys || []).slice(0, 6);
+    P_chipWrap.textContent = '';
+    for(const k in P_chips) delete P_chips[k];
+    for(const k of P_chipKeys){
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'wr-chip'; b.textContent = P_KW[k] || k;
+      b.title = (P_TIP[k] ? P_TIP[k] + '：' : '') + '說「' + (P_KW[k] || k) + '」';
+      b.addEventListener('mousedown', e => e.preventDefault());
+      b.addEventListener('click', () => { try{ SFX.ensure(); }catch(e){} P_commit(k); });
+      P_chipWrap.appendChild(b); P_chips[k] = b;
+    }
+  }
+  function P_setChips(list){
+    const keys = (list && list.length ? list : P_ORDER).slice(0, 6);
+    if(keys.join(',') === P_chipKeys.join(',')) return;
+    P_buildChips(keys);
+    P_paint();
+  }
+  P_buildChips(P_ORDER.slice(0, 4));
   const P_input = document.createElement('input');
   P_input.className = 'wr-cin'; P_input.type = 'text'; P_input.maxLength = 24;
   P_input.autocomplete = 'off'; P_input.spellcheck = false;
-  P_input.placeholder = '按 Enter 輸入關鍵詞，或按 🎤 說出來';
+  P_input.placeholder = '🎙️ 直接說關鍵詞（或打字 + Enter）';
   const P_mic = document.createElement('button');
   P_mic.type = 'button'; P_mic.className = 'wr-mic'; P_mic.textContent = '🎤';
   P_mic.title = '語音輸入（需要麥克風權限）';
@@ -87,7 +111,9 @@
 
   function P_paint(){
     for(const k of P_ORDER){ if(P_chips[k]) P_chips[k].classList.toggle('hot', k === P_hint); }
-    const ph = P_hint ? '現在可以說：「' + P_KW[P_hint] + '」' : '按 Enter 輸入關鍵詞，或按 🎤 說出來';
+    const ph = P_hint ? '現在可以說：「' + P_KW[P_hint] + '」'
+      : P_voiceOn() ? '🎙️ 直接說關鍵詞（左邊的按鈕就是現在能做的）'
+                    : '按 Enter 打字，或按 🎤 開啟語音';
     if(P_input.placeholder !== ph) P_input.placeholder = ph;
   }
   function P_flash(kind){
@@ -100,9 +126,9 @@
   function P_ok(msg){ if(msg) toast('✔ ' + msg, C.grn); P_flash('ok'); }
   function P_fail(msg){ try{ SFX.play('hurt'); }catch(e){} toast('✘ ' + msg, C.org); P_flash('bad'); }
 
-  function P_commit(key){
+  function P_commit(key, silent){
     if(!P_active || !P_handler) return;
-    if(window.__WR_PAUSED){ P_fail('遊戲暫停中，先按 Esc 繼續'); return; }
+    if(window.__WR_PAUSED){ if(!silent) P_fail('遊戲暫停中，先按 Esc 繼續'); return; }
     let res = null;
     try{ res = P_handler(key); }catch(e){ console.error('[prep] handler', e); }
     if(!res) res = { ok:false, msg:'現在不能' + (P_KW[key] || '這樣做') };
@@ -117,71 +143,216 @@
     P_commit(key);
   }
 
-  function P_open(handler){
+  function P_open(handler, opts){
+    opts = opts || {};
     P_handler = handler || null;
     P_active = !!P_handler;
     P_hint = ''; P_paint();
     P_bar.classList.toggle('wr-on', P_active);
+    if(opts.chips) P_setChips(opts.chips);
     if(P_active){
-      setTimeout(() => { try{ if(P_active && document.activeElement !== P_input) P_input.focus({ preventScroll:true }); }catch(e){} }, 40);
-    }
+      if(opts.focus === false){ try{ P_input.blur(); }catch(e){} }   // 決戰階段保留鍵盤操作
+      else setTimeout(() => { try{ if(P_active && document.activeElement !== P_input) P_input.focus({ preventScroll:true }); }catch(e){} }, 40);
+      P_syncMic();
+      setTimeout(P_armRec, 150);      // 一進場就把語音打開聽
+    } else P_stopRec();
   }
   function P_close(){
     P_handler = null; P_active = false; P_hint = '';
     P_bar.classList.remove('wr-on', 'wr-ok', 'wr-bad');
     P_input.value = '';
     try{ P_input.blur(); }catch(e){}
-    P_stopMic(); P_mic.classList.remove('on'); P_mic.textContent = '🎤';
+    P_stopRec();     // 收麥克風，但記住使用者的選擇（下個階段會自己再開）
   }
   function P_setHint(key){ key = key || ''; if(key === P_hint) return; P_hint = key; P_paint(); }
 
-  // ========== 3. 語音辨識（有就用，沒有也能玩）==========
+  // ========== 2b. 通用動作：吃／揮／丟／格檔 ==========
+  // 備戰、搜刮用這一版；決戰階段由 battle.js 換成會真的打到人的版本。
+  const ACT = {
+    eat(me){
+      if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
+      if(!me.heals.length) return { ok:false, msg:'身上沒有吃的：先對補血的道具說「拿取」' };
+      if(me.hp >= 100 && me.armor >= 100) return { ok:false, msg:'血量和護盾都滿了，先留著' };
+      const h = me.heals[0];
+      if(me.hp < 100){
+        if(!useHeal(me)) return { ok:false, msg:'還吃不下（補血冷卻中）' };
+        return { ok:true, msg:'吃掉 ' + h.emoji + h.name + '，補血 +' + h.amount };
+      }
+      me.heals.shift();
+      const sh = Math.max(6, Math.round(h.amount * 0.6));
+      me.armor = Math.min(100, me.armor + sh);
+      addFloat(me.space, me.x, me.y - 66, '護盾 +' + sh, C.armor, 16);
+      return { ok:true, msg:'血量滿了：' + h.emoji + h.name + ' 轉成護盾 +' + sh };
+    },
+    swing(me){
+      if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
+      if(me.atkCd > 0) return { ok:false, msg:'剛出手，還在冷卻' };
+      const w = curWeapon(me);
+      me.swingT = 0.24; me.atkCd = 0.25;
+      try{ SFX.play('swing'); }catch(e){}
+      addFloat(me.space, me.x, me.y - 60, w.emoji, C.yel, 20);
+      return { ok:true, msg:'揮出 ' + w.emoji + w.name + (S.phase === 'battle' ? '！' : '（決戰時這樣就能打人）') };
+    },
+    throwAway(me){
+      if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
+      if(me.atkCd > 0) return { ok:false, msg:'剛出手，還在冷卻' };
+      let it = me.weapons[me.cur] || null, isWeapon = !!it;
+      if(!it && me.heals.length) it = me.heals[0];
+      if(!it) return { ok:false, msg:'手上沒有東西可以丟（拳頭丟不出去）' };
+      me.atkCd = 0.55; me.swingT = 0.18;
+      if(isWeapon){ me.weapons.splice(me.cur, 1); if(me.cur >= me.weapons.length) me.cur = Math.max(0, me.weapons.length - 1); }
+      else me.heals.shift();
+      try{ SFX.play('throw'); }catch(e){}
+      addBurst(me.space, me.x + me.face * 22, me.y - 44, '#ffd23f', 10);
+      addFloat(me.space, me.x + me.face * 34, me.y - 58, it.emoji, C.yel, 24);
+      return { ok:true, msg:'把 ' + it.emoji + it.name + ' 丟出去' + (S.phase === 'battle' ? '！' : '（決戰時可以砸人）') };
+    },
+    block(me){
+      if(!me || !me.alive) return { ok:false, msg:'現在動不了' };
+      if(me.blockT > 0) return { ok:false, msg:'已經在格檔了' };
+      me.blockT = 0.75;
+      try{ SFX.play('block'); }catch(e){}
+      return { ok:true, msg:'舉起 ' + curWeapon(me).emoji + ' 格檔：受到的傷害只剩三成' };
+    },
+  };
+  function ACT_chips(me){
+    const out = [];
+    if(!me) return out;
+    if(me.heals.length) out.push('eat');
+    if(me.weapons.length) out.push('swing', 'throw');
+    out.push('block');
+    return out;
+  }
+  // 關鍵詞 → 動作（「丟」不是 throwAway 的屬性名，這裡統一對應）
+  function ACT_do(key, me){
+    const fn = key === 'throw' ? ACT.throwAway : ACT[key];
+    return fn ? fn(me) : null;
+  }
+  window.ACT = ACT; window.ACT_chips = ACT_chips; window.ACT_do = ACT_do;
+
+  // ========== 3. 語音辨識：一直開著聽，聽到關鍵詞就觸發 ==========
+  // 「想不想用語音」（P_micWant，會記住）和「現在有沒有在聽」（P_rec）是兩件事。
   const P_SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-  let P_rec = null, P_micOn = false, P_recT = 0, P_netErr = 0;
+  const P_VOICE_KEY = 'wr_voice_on';
+  let P_micWant = true;
+  try{ if(localStorage.getItem(P_VOICE_KEY) === '0') P_micWant = false; }catch(e){}
+  let P_rec = null, P_recT = 0, P_netErr = 0, P_toldVoice = false, P_blocked = false;
+
+  // 一句話 → 觸發序列：「跳 跳」→['jump','jump']、「跳頁」→['teleport']、「拿取」→['take']
+  function P_seq(raw){
+    let rest = P_norm(raw); const out = [];
+    for(let guard = 0; guard < 8 && rest; guard++){
+      let best = null;
+      for(const pair of P_SYN){
+        for(const wd of pair[1]){
+          const i = rest.indexOf(wd);
+          if(i < 0) continue;
+          if(!best || i < best.i || (i === best.i && wd.length > best.w.length)) best = { key: pair[0], i, w: wd };
+        }
+      }
+      if(!best) break;
+      out.push(best.key);
+      rest = rest.slice(0, best.i) + rest.slice(best.i + best.w.length);
+    }
+    return out;
+  }
+
+  function P_voiceOn(){ return !!(P_SR && P_micWant && !P_blocked); }
+  function P_syncMic(){
+    if(!P_mic) return;
+    const on = P_voiceOn();
+    P_mic.classList.toggle('on', on);
+    P_mic.textContent = on ? '🎙️' : '🎤';
+    P_mic.title = P_blocked ? '麥克風被擋住了，點一下再試一次'
+      : on ? '語音一直開著：說「拿取／跳／蹲／傳送」就會動作（按一下關掉）'
+           : '語音關掉了，按一下開啟（也可以直接打字）';
+    P_paint();
+  }
+
+  function P_stopRec(){
+    clearTimeout(P_recT); P_netErr = 0;
+    const r = P_rec; P_rec = null;
+    if(r){ try{ r.onend = null; r.onerror = null; r.onresult = null; r.onstart = null; r.abort(); }catch(e){} }
+  }
 
   function P_startRec(){
     clearTimeout(P_recT);
-    if(!P_micOn || !P_active || !P_SR) return;
-    try{ P_rec = new P_SR(); }catch(e){ return; }
-    P_rec.lang = 'zh-TW'; P_rec.continuous = false; P_rec.interimResults = false; P_rec.maxAlternatives = 3;
-    P_rec.onresult = ev => {
-      P_netErr = 0;
-      const r = ev.results[ev.results.length - 1]; let heard = '';
-      for(let i = 0; i < r.length; i++){
-        const t = r[i] && r[i].transcript ? r[i].transcript : '';
-        if(!t) continue;
-        if(P_match(t)){ heard = t; break; }
-        if(!heard) heard = t;
-      }
-      if(heard) P_submit(heard);
+    if(!P_voiceOn() || !P_active || P_rec) return;
+    let rec = null;
+    try{ rec = new P_SR(); }catch(e){ return; }
+    P_rec = rec;
+    rec.lang = 'zh-TW'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 5;
+    const done = {};                       // 每個辨識結果已經觸發到第幾個詞
+    rec.onstart = () => {
+      P_netErr = 0; P_syncMic();
+      if(!P_toldVoice){ P_toldVoice = true; toast('🎙️ 語音一直開著：直接說「拿取」「跳」「蹲」「傳送」', C.cyan); }
     };
-    P_rec.onerror = ev => {
+    rec.onresult = ev => {
+      // interim 就先判斷，聽到「跳」立刻跳；同一個結果不會重複觸發
+      for(let i = ev.resultIndex; i < ev.results.length; i++){
+        const res = ev.results[i];
+        let text = '';
+        for(let j = 0; j < res.length; j++){
+          const t = (res[j] && res[j].transcript || '').trim();
+          if(!t || !P_seq(t).length) continue;
+          if(!text) text = t;                 // 取第一個聽得懂的解讀
+        }
+        if(!text) continue;
+        const seq = P_seq(text);
+        // 一句話只做一個動作；連續同一個詞（「跳 跳」）才連做兩次＝二段跳
+        const use = seq.every(k => k === seq[0]) ? seq.slice(0, 2) : seq.slice(0, 1);
+        const seen = done[i] || 0;
+        for(let n = seen; n < use.length; n++) P_commit(use[n], true);
+        if(use.length > seen) done[i] = use.length;
+      }
+      for(const k in done){ if(+k < ev.resultIndex) delete done[k]; }
+    };
+    rec.onerror = ev => {
       const er = ev && ev.error;
-      if(er === 'not-allowed' || er === 'service-not-allowed'){ P_stopMic(true); P_fail('麥克風沒有開啟，改用輸入框打關鍵詞也可以'); return; }
-      if(er === 'network' || er === 'audio-capture' || er === 'service-not-available'){
+      if(er === 'no-speech' || er === 'aborted') return;      // 安靜或自己斷線：onend 會自動重開
+      if(er === 'not-allowed' || er === 'service-not-allowed'){
+        P_stopRec(); P_blocked = true; P_syncMic();
+        P_fail('麥克風沒開：點一下 🎤 允許麥克風（打字也通）');
+        return;
+      }
+      if(er === 'network' || er === 'service-not-available' || er === 'audio-capture'){
         P_netErr++;
-        if(P_netErr >= 2){ P_stopMic(true); P_fail('語音連線失敗，請改用輸入框打關鍵詞'); }
+        if(P_netErr >= 4){ P_stopRec(); toast('🎙️ 語音連線不通，改用輸入框打關鍵詞', C.org); }
       }
     };
-    P_rec.onend = () => { if(P_micOn && P_active) P_recT = setTimeout(P_startRec, 260); };
-    try{ P_rec.start(); }catch(e){}
+    rec.onend = () => {
+      if(P_rec === rec) P_rec = null;
+      if(P_voiceOn() && P_active) P_recT = setTimeout(P_startRec, 300);   // 一直開著：斷了馬上重聽
+    };
+    try{ rec.start(); }catch(e){ P_rec = null; }
   }
-  function P_stopMic(silent){
-    clearTimeout(P_recT);
-    P_micOn = false; P_netErr = 0;
-    if(P_mic){ P_mic.classList.remove('on'); P_mic.textContent = '🎤'; }
-    const r = P_rec; P_rec = null;
-    if(r){ try{ r.onend = null; r.onerror = null; r.onresult = null; r.abort(); }catch(e){} }
-    if(!silent && P_input) { /* 保留焦點 */ }
+
+  // 麥克風要「使用者手勢」才准開：進場先試一次，被擋就在下一次點擊／按鍵時再試
+  let P_gestured = false;
+  function P_armRec(){
+    if(!P_active || !P_SR || !P_micWant) return;
+    if(!P_rec && !P_blocked) P_startRec();
+    if(P_gestured) return;
+    P_gestured = true;
+    const kick = () => {
+      document.removeEventListener('pointerdown', kick, true);
+      document.removeEventListener('keydown', kick, true);
+      if(!P_active || !P_micWant || P_rec) return;
+      P_blocked = false; P_syncMic();
+      setTimeout(() => { if(P_active && P_micWant && !P_rec) P_startRec(); }, 80);
+    };
+    document.addEventListener('pointerdown', kick, true);
+    document.addEventListener('keydown', kick, true);
   }
+
   P_mic.addEventListener('click', () => {
     if(!P_active) return;
-    if(!P_SR){ P_fail('這個瀏覽器沒有語音辨識，請用輸入框打關鍵詞'); return; }
-    if(P_micOn){ P_stopMic(); return; }
-    P_micOn = true; P_netErr = 0; P_mic.classList.add('on'); P_mic.textContent = '🎙️';
-    try{ if(SFX.ensure) SFX.ensure(); }catch(e){}
-    toast('🎤 請說：拿取 / 跳 / 蹲 / 傳送', C.cyan);
-    P_startRec();
+    if(!P_SR){ P_fail('這個瀏覽器沒有語音辨識（建議 Chrome／Edge），先打字也可以'); return; }
+    try{ SFX.ensure(); }catch(e){}
+    P_micWant = !P_micWant;
+    try{ localStorage.setItem(P_VOICE_KEY, P_micWant ? '1' : '0'); }catch(e){}
+    if(P_micWant){ P_blocked = false; P_syncMic(); P_startRec(); toast('🎙️ 語音打開：說「拿取」「跳」「蹲」「傳送」', C.cyan); }
+    else { P_stopRec(); P_syncMic(); toast('🎤 語音關閉（打字或點按鈕一樣能玩）', C.mut); }
   });
 
   // ========== 4. 鍵盤橋接 ==========
@@ -228,13 +399,17 @@
     open: P_open,
     close: P_close,
     setHint: P_setHint,
+    setChips: P_setChips,
     submit: P_submit,
     match: P_match,
+    seq: P_seq,
     KW: P_KW,
+    get voice(){ return P_voiceOn(); },
     get active(){ return P_active; },
   };
 
   // ========== 5. 備戰熱身關卡 ==========
+  const WU_KEYS = ['take', 'jump', 'crouch', 'teleport'];   // 熱身只教這 4 句
   const WU_PLAT = { x:300, y:520, w:400, h:92 };
   const WU_PLATS = [WU_PLAT];
   const WU_PAD = { x:470 };
@@ -255,7 +430,7 @@
   const WU_onPlat = e => !!(e && e.grounded && e.y < P_FLOOR - 4);
   const WU_atDoor = e => !!(e && e.grounded && Math.abs(e.y - P_FLOOR) < 3 && Math.abs(e.x - WU_DOOR.x) < 52);
 
-  function WU_next(){ for(const k of P_ORDER) if(!WU.done[k]) return k; return ''; }
+  function WU_next(){ for(const k of WU_KEYS) if(!WU.done[k]) return k; return ''; }
   function WU_left(){
     const map = { take:'拿取訓練木劍', jump:'在跳躍點往上跳', crouch:'在平台上蹲下' };
     const out = [];
@@ -311,6 +486,7 @@
       announce('備戰完成！傳送到搜刮戰場。');
       return { ok:true, msg:'備戰完成，傳送到搜刮戰場！' };
     }
+    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block') return ACT_do(key, me);
     return { ok:false, msg:'未知的關鍵詞' };
   }
 
@@ -347,7 +523,7 @@
     txt('備戰熱身', 40, hy + 56, 40, '#fff', 900);
     txt('站到發光定點，說出關鍵詞，動作才會發生', 42, hy + 90, 17, 'rgba(255,255,255,.86)', 600);
     let px = 42;
-    P_ORDER.forEach((k, i) => {
+    WU_KEYS.forEach((k, i) => {
       const s = P_NUM[i] + ' ' + P_KW[k];
       const w = Math.round(txtW(s, 14, 900)) + 26;
       rr(px, hy + 106, w, 28, 14);
@@ -497,13 +673,13 @@
       y += 30;
     });
     y += 4;
-    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的。', w - 40, 11)){
+    for(const ln of wrapText('完成 4 項就會自動傳送到搜刮戰場。到定點沒說關鍵詞，是不會動的；拿到東西後還能說 吃、揮、丟、格檔。', w - 40, 11)){
       txt(ln, x0 + 18, y + 4, 11, '#8d9bb8', 600); y += 15;
     }
     const cy = H - 92; ctx.fillStyle = '#0f1424'; ctx.fillRect(x0, cy, w, 92);
     txt('A / D 左右移動', x0 + 16, cy + 26, 12, '#dfe6f5', 700);
-    txt('Enter 開啟指令列', x0 + 16, cy + 46, 12, '#dfe6f5', 700);
-    txt('🎤 開啟語音辨識', x0 + 16, cy + 66, 12, '#dfe6f5', 700);
+    txt('🎙️ 直接說出關鍵詞', x0 + 16, cy + 46, 12, '#dfe6f5', 700);
+    txt('Enter 打字或開關指令列', x0 + 16, cy + 66, 11.5, '#dfe6f5', 700);
   }
 
   function WU_draw(dt){
@@ -553,7 +729,7 @@
       toast('備戰開始：站到定點喊出關鍵詞！', C.yel);
       addFeed('🎯 備戰熱身：拿取 → 跳 → 蹲 → 傳送', C.cyan);
       announce('備戰熱身開始。站到定點，說出關鍵詞，動作才會發生。');
-      PREP.open(WU_cmd);
+      PREP.open(WU_cmd, { chips:['take','jump','crouch','teleport'] });
     },
     update(dt){
       WU.t += dt;

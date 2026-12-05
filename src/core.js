@@ -167,7 +167,17 @@ function botMove(e, dir, jump, drop, floorY){
   if(jump && e.grounded){ e.vy = -JUMP_V; }
   if(drop && e.grounded && e.y < floorY-1){ e.dropT = 0.25; }
 }
-function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); }
+function tickTimers(e, dt){ e.atkCd=Math.max(0,e.atkCd-dt); e.swingT=Math.max(0,e.swingT-dt); e.hurtT=Math.max(0,e.hurtT-dt); e.healCd=Math.max(0,e.healCd-dt); e.blockT=Math.max(0,(e.blockT||0)-dt); }
+// 格檔護盾的視覺（說「格檔」時亮起來）
+function drawBlockArc(sx, sy, t){
+  const a = clamp(t/0.75, 0, 1), al = 0.25 + 0.6*a;
+  ctx.save(); ctx.globalAlpha *= al; ctx.strokeStyle = '#7fe3ff'; ctx.lineCap = 'round';
+  ctx.lineWidth = 14; ctx.globalAlpha *= 0.28;
+  ctx.beginPath(); ctx.arc(sx, sy-40, 42, Math.PI*1.15, Math.PI*1.85); ctx.stroke();
+  ctx.globalAlpha = al; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(sx, sy-40, 42, Math.PI*1.15, Math.PI*1.85); ctx.stroke();
+  ctx.restore();
+}
 
 // ---------- character drawing ----------
 // sx, sy = screen position of the feet. opts: {sc, alpha, label:true, hpBar:true, rot}
@@ -307,12 +317,12 @@ function drawSidebar(drawMini){
   const cy=H-66; ctx.fillStyle='#0f1424'; ctx.fillRect(x0,cy,w,66);
   if(S.phase==='battle'){
     txt('A/D 移動  W/空白 跳  S 下穿', x0+16, cy+20, 11, C.mut, 600);
-    txt('E 撿起/進連結/開箱  J/點擊 攻擊', x0+16, cy+38, 11, C.mut, 600);
-    txt('Q 或 1-3 換武器  H 補血', x0+16, cy+56, 11, C.mut, 600);
+    txt('J/點擊 攻擊  E 撿起/開箱  Q/1-3 換武器', x0+16, cy+38, 11, C.mut, 600);
+    txt('說：揮 丟 格檔 吃  H 補血  🎤 語音常開', x0+16, cy+56, 11, C.yel, 700);
   } else {
-    txt('A/D 移動   Enter 輸入指令', x0+16, cy+20, 11, C.mut, 600);
-    txt('定點喊：拿取 跳 蹲 傳送', x0+16, cy+38, 11, C.yel, 700);
-    txt('Q 換武器  H 補血  🎤 語音', x0+16, cy+56, 11, C.mut, 600);
+    txt('A/D 移動   Enter 打字   🎤 語音常開', x0+16, cy+20, 11, C.mut, 600);
+    txt('說：拿取 跳 蹲 傳送 吃 揮 丟 格檔', x0+16, cy+38, 11, C.yel, 700);
+    txt('Q 換武器  H 補血  傷害／護盾都在右側', x0+16, cy+56, 11, C.mut, 600);
   }
 }
 function wrapText(s, maxW, size){ ctx.font=`600 ${size}px ${FONT}`; const out=[]; let line='';

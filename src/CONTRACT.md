@@ -50,20 +50,28 @@ Physics: `stepPhysics(e, plats, floorY, minX, maxX, dt)`, one-way platforms `{x,
 - `window.speakLine(text)` → speaks via `tts` only when `S.settings.tts` is true; never throws; never queues more than the latest line.
 
 ### prep.js — 關鍵詞系統（所有階段共用）
-- `window.PREP = { open(handler), close(), setHint(key), submit(text), match(text), KW, active }`.
+- `window.PREP = { open(handler, opts), close(), setHint(key), setChips(list), submit(text), match(text), seq(raw), voice, KW, active }`.
   `open(handler)` shows the command bar and routes every command to `handler(key)` → `{ ok:boolean, msg:string }`;
-  the bar prints `✔ msg` (green) or `✘ msg` (orange + shake). Keys are `'take'|'jump'|'crouch'|'teleport'`,
-  the words are `拿取 / 跳 / 蹲 / 傳送` (synonyms live in `P_SYN`). `setHint(key)` highlights the matching chip and
-  rewrites the input placeholder to 「現在可以說：「X」」. Refuses every command while `window.__WR_PAUSED`.
-- Input paths: type + Enter in the bar, click a chip, or press 🎤 for Web Speech (`zh-TW`, optional — degrades silently).
-  While the bar has focus it forwards movement keys to `KEY` via `window.__WR_KEY(k)` (core.js), because core ignores
-  keys typed into an input.
+  the bar prints `✔ msg` (green) or `✘ msg` (orange + shake). Keys are
+  `'take'|'jump'|'crouch'|'teleport'|'eat'|'swing'|'throw'|'block'`, the words are
+  `拿取 / 跳 / 蹲 / 傳送 / 吃 / 揮 / 丟 / 格檔` (synonyms + greedy tokenizer live in `P_SYN` / `P_seq`).
+  `opts.chips` seeds the visible chips, `opts.focus:false` keeps the keyboard on the game (battle) instead of the input.
+  `setHint(key)` highlights the matching chip and rewrites the input placeholder to 「現在可以說：「X」」;
+  `setChips(keys)` swaps the chip row (max 6) as the context changes. Refuses every command while `window.__WR_PAUSED`.
+- `window.ACT = { eat, swing, throwAway, block }` + `ACT_do(key, me)` / `ACT_chips(me)`: the per-item verbs shared by
+  warmup / loot / battle. 吃/喝 heals (`useHeal`) or turns into armor when HP is full; 丟/丟出去 throws the held weapon
+  (consumes it); 揮 swings; 格檔 sets `blockT` (damage ×0.3).
+- Input paths: type + Enter in the bar, click a chip, or just speak. The mic is **always on** (continuous
+  `zh-TW` Web Speech, auto-restart on `onend`, no press needed; 🎤 toggles it, preference in `localStorage` `wr_voice_on`).
+  Interim results are debounced per result index, so one phrase fires once. While the bar has focus it forwards movement
+  keys to `KEY` via `window.__WR_KEY(k)` (core.js), because core ignores keys typed into an input.
 - `PHASES.warmup = { enter, update(dt), draw(dt) }` — the 備戰 training ground; ends with `PREP.close(); setPhase('loot')`.
 
 ### loot.js — 搜刮階段也用關鍵詞
-- `enter()` calls `PREP.open(L_cmd)`; `update()` calls `PREP.setHint(L_hintKey(me))` every frame. `L_cmd` implements
-  `拿取` (needs `L_nearItem`), `跳` (needs a `pads[]` pad; second 跳 in the air = 二段跳), `蹲` (on a platform → drop through),
-  `傳送` (needs `L_doorAt`). Do not add E-key interactions back: the human moves with A/D only in this phase.
+- `enter()` calls `PREP.open(L_cmd)`; `update()` calls `PREP.setHint(L_hintKey(me))` and `PREP.setChips(L_chips(me))`
+  every frame. `L_cmd` implements `拿取` (needs `L_nearItem`), `跳` (needs a `pads[]` pad; second 跳 in the air = 二段跳),
+  `蹲` (on a platform → drop through), `傳送` (needs `L_doorAt`), and falls through to `ACT_do` for 吃/喝/揮/丟/格檔.
+  Do not add E-key interactions back: the human moves with A/D only in this phase.
 - Page object (battle.js and ui.js may read these): `{ index, name, slug, hue, headline, tagline, boxes, items, portals, pads, plats }`.
   `pads` = `[{x,y}]` jump spots on the surface below each card (`{x,y}`), one per card, deduped.
 
@@ -75,6 +83,10 @@ Physics: `stepPhysics(e, plats, floorY, minX, maxX, dt)`, one-way platforms `{x,
 ### battle.js
 - `startBattle()` → sets up `S.battle`, moves every alive entity into the town (`e.space='battle'`), `setPhase('battle')`.
 - `PHASES.battle = { update(dt), draw() }`. On the human's death call `showDeathPanel({ rank, killer, weapon })` (ui.js).
+- Battle also keeps the keyword bar open for the human: `startBattle()` ends with
+  `PREP.open(B_keyword, { focus:false, chips:B_chips(S.me) })` (`focus:false` so core keeps receiving WASD). `B_keyword`
+  maps 揮→`attack(me,null)`, 丟→throws the held weapon as a projectile (weapon is consumed), 格檔→`me.blockT=0.75`,
+  吃/喝→`ACT.eat`. While `blockT>0` incoming damage is ×0.3 (see `damage()`) and `drawBlockArc` paints the guard arc.
   When ≤ 1 alive: winner gets `place=1`, then after ~2 s call `endMatch({ winner })` (core.js).
 - Set `e.place` for every entity when it dies (= number alive just before its death).
 

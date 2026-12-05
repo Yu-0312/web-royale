@@ -109,6 +109,7 @@
     announce('城區決鬥開始！撐到最後就是贏家。');
     SFX.play('block');
     setPhase('battle');
+    PREP.open(B_keyword, { focus:false, chips:B_chips(S.me) });   // 決戰也能用講的：揮 / 丟 / 格檔 / 吃
   }
   function makeCrate(x, y, supply){
     return { x, y, vx:0, vy:0, kbx:0, dropT:0, grounded:false, weapons:[], heals:[], armor:0, supply:!!supply, t:0 };
@@ -156,6 +157,10 @@
   function damage(o, dmg, src, w, kdir, kb){
     if(!o.alive) return;
     dmg = Math.round(dmg);
+    if(o.blockT > 0){            // 說「格檔」＝ 舉起武器擋，傷害只剩三成
+      dmg = Math.max(1, Math.round(dmg * 0.3)); kb *= 0.35;
+      addFloat('battle', o.x, o.y - 86, '格檔', C.cyan, 16);
+    }
     const ab = Math.min(o.armor, dmg);
     o.armor -= ab; o.hp -= dmg - ab; o.hurtT = 0.2;
     if(src) src.dmgDealt += dmg;
@@ -346,6 +351,51 @@
   }
 
   // =====================================================================
+  //  關鍵詞動作：揮 / 丟 / 格檔 / 吃（決戰階段也能用講的）
+  // =====================================================================
+  function B_chips(me){
+    const out = [];
+    if(me && me.alive){
+      out.push('swing');
+      if(me.weapons[me.cur]) out.push('throw');
+      out.push('block');
+      if(me.heals.length) out.push('eat');
+    }
+    return out;
+  }
+  function B_keyword(key){
+    const me = S.me;
+    if(!me || !me.alive) return { ok:false, msg:'已經倒下了' };
+    if(!B || B.t < FREEZE) return { ok:false, msg:'準備中，等一下' };
+    if(key === 'eat') return window.ACT.eat(me);
+    if(key === 'swing'){
+      const w = curWeapon(me);
+      if(me.atkCd > 0) return { ok:false, msg:'還沒冷卻（' + w.name + '）' };
+      if(!attack(me, null)) return { ok:false, msg:'現在不能出手' };
+      return { ok:true, msg:'揮出 ' + w.emoji + w.name + '（傷害 ' + w.dmg + '）' };
+    }
+    if(key === 'throw'){
+      const w = me.weapons[me.cur];
+      if(!w) return { ok:false, msg:'手上沒有可以丟的東西（拳頭丟不出去）' };
+      if(me.atkCd > 0) return { ok:false, msg:'還沒冷卻' };
+      const p = { kind:'throw', emoji:w.emoji, w, owner:me, dmg:Math.round(w.dmg * 0.9),
+                  x:me.x + me.face * 16, y:me.y - 34, rot:0, dist:0, t:0, vx:me.face * 620, vy:-380, spin:me.face * 14 };
+      B.projs.push(p);
+      me.swingT = 0.14; me.atkCd = 0.5;
+      try{ SFX.play('throw'); }catch(e){}
+      removeWeapon(me, w);
+      return { ok:true, msg:'丟出 ' + w.emoji + w.name + '（傷害 ' + p.dmg + '）' };
+    }
+    if(key === 'block'){
+      if(me.blockT > 0) return { ok:false, msg:'已經在格檔了' };
+      me.blockT = 0.75;
+      try{ SFX.play('block'); }catch(e){}
+      return { ok:true, msg:'舉起 ' + curWeapon(me).emoji + ' 格檔：傷害剩三成' };
+    }
+    return { ok:false, msg:'這裡不能這樣做' };
+  }
+
+  // =====================================================================
   //  UPDATE
   // =====================================================================
   function update(dt){
@@ -368,6 +418,7 @@
         if(e === me && !e.bot){
           playerMove(e, GROUND);
           handleInventoryInput(e);
+          PREP.setChips(B_chips(me));
           if(pressed('attack') || KEY.attack) attack(e, null);
           if(pressed('use')){ const c = nearCrate(e); if(c) openCrate(e, c); }
         } else botUpdate(e, dt);
@@ -683,7 +734,10 @@
     list.sort((a, b) => (a.alive - b.alive) || ((a === me) - (b === me)));
     for(const e of list){
       const sx = e.x - camX; if(sx < -60 || sx > PW + 60) continue;
-      if(e.alive) drawChar(e, sx, e.y, { hpBar:true });
+      if(e.alive){
+        drawChar(e, sx, e.y, { hpBar:true });
+        if(e.blockT > 0) drawBlockArc(sx, e.y, e.blockT);
+      }
       else {
         const dt2 = e.deadT || 0, a = 1 - clamp((dt2 - 1.4) / 0.8, 0, 1); if(a <= 0) continue;
         drawChar(e, sx, e.y, { rot:(e.face || 1) * -Math.PI / 2 * eo(dt2 / 0.35), alpha:a, label:dt2 < 1.4, weapon:false });

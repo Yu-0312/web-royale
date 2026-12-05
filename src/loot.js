@@ -286,7 +286,23 @@
       L_enter(me, po); L_near = null;
       return { ok:true, msg:`傳送到 ${nm}` };
     }
+    // 吃／揮／丟／格檔：任何時候都能喊，效果看身上有什麼
+    if(key === 'eat' || key === 'swing' || key === 'throw' || key === 'block') return window.ACT_do(key, me);
     return { ok:false, msg:'未知的關鍵詞' };
+  }
+
+  // 現在能做的事（給指令列顯示用，最多 6 個）
+  function L_chips(me){
+    if(!me || !me.alive) return [];
+    const out = [];
+    const push = k => { if(k && out.indexOf(k) < 0) out.push(k); };
+    push(L_hintKey(me));
+    if(L_nearItem(me)) push('take');
+    if(L_padAt(me) || !me.grounded) push('jump');
+    if(me.grounded && me.y < L_FLOOR - 4) push('crouch');
+    if(L_doorAt(me)) push('teleport');
+    for(const k of window.ACT_chips(me)) push(k);
+    return out.slice(0, 6);
   }
 
   // ---------- bot AI ----------
@@ -360,7 +376,7 @@
   // ---------- phase ----------
   PHASES.loot = {
     enter(){
-      announce('搜刮開始！站到定點，說出關鍵詞：拿取、跳、蹲、傳送。');
+      announce('搜刮開始！站到定點，說出關鍵詞：拿取、跳、蹲、傳送；拿到東西還能說吃、揮、丟、格檔。');
       addFeed('🔎 搜刮開始！站在東西旁喊「拿取」才會拿到', C.org);
       L_lastSec = 999; L_atkWarnT = -99; L_hintT = -9;
       PREP.open(L_cmd);
@@ -400,6 +416,7 @@
         if(!L_near) for(const po of p.portals){ if(L_atDoor(me, po)){ L_near = { type:'portal', portal:po }; break; } }
       }
       PREP.setHint(L_hintKey(me));
+      PREP.setChips(L_chips(me));
     },
     draw(dt){
       dt = dt || 1/60;
@@ -428,7 +445,10 @@
     L_drawPage(p);
     const sp = 'page:'+p.index;
     for(const e of S.ents) if(e.alive && e.page===p.index && e!==S.me) drawChar(e, e.x, e.y, { hpBar:false });
-    if(S.me.alive && S.me.page===p.index) drawChar(S.me, S.me.x, S.me.y, { hpBar:false });
+    if(S.me.alive && S.me.page===p.index){
+      drawChar(S.me, S.me.x, S.me.y, { hpBar:false });
+      if(S.me.blockT > 0) drawBlockArc(S.me.x, S.me.y, S.me.blockT);
+    }
     drawFx(sp, 0, 0);
     if(live && S.me.alive && S.me.page === p.index && L_view.t >= 0.35) L_drawPrompt(p);
     ctx.restore();
