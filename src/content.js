@@ -263,14 +263,14 @@ async function generateThemes(opts={}){
   const theme = CT_cleanTheme(opts.theme);
   const onProgress = typeof opts.onProgress==='function' ? (n,a)=>{ try{ opts.onProgress(n,a); }catch(e){} } : null;
   const signal = opts.signal || null;
-  const seed = hashStr(todayKey() + theme);
+  const seed = (Number(opts.seed)|0) || hashStr(todayKey() + theme);
   const libraryResult = async (note) => {
     const themes = CT_fill([], count, theme, seed);
     await CT_stagedReveal(themes, onProgress);
     return { themes, source:'library', note: note||'' };
   };
   try{
-    if(!opts.useAI) return await libraryResult('');
+    return await libraryResult('');   // 這個版本不需要 AI：一律用內建網頁庫（下面的 AI 程式碼保留但不會執行）
     // cache
     const cached = CT_cacheGet(theme);
     if(cached){

@@ -76,7 +76,7 @@
       }
       me.squatT = 0.32;
       try{ SFX.play('jump'); }catch(e){}
-      return { ok:true, msg:'蹲低！站在平台上一樣會往下穿' };
+      return { ok:true, msg:'蹲低！說「蹲」就會往下穿' };
     }
     if(key === 'teleport'){
       const left = WU_left();
@@ -243,14 +243,14 @@
     const x0 = PW, w = W - PW;
     ctx.fillStyle = C.panel; ctx.fillRect(x0, 0, w, H);
     txt('備戰中心', x0 + 16, 30, 17, C.yel, 900);
-    txt('WARM-UP · 定點關鍵詞', x0 + 16, 48, 11, C.mut, 800);
+    txt('WARM-UP · 隨時喊關鍵詞', x0 + 16, 48, 11, C.mut, 800);
     let y = 64;
     txt('備戰清單', x0 + 16, y, 13, '#fff', 800); y += 12;
     const rows = [
-      ['take', '拿取', '走近訓練木劍'],
-      ['jump', '跳', '站上跳躍點起跳'],
-      ['crouch', '蹲', '站上平台往下穿'],
-      ['teleport', '傳送', '走到傳送門前'],
+      ['take', '拿取', '喊「拿取」撿起木劍'],
+      ['jump', '跳', '喊「跳」往上跳'],
+      ['crouch', '蹲', '喊「蹲」往下穿'],
+      ['teleport', '傳送', '喊「傳送」進傳送門'],
     ];
     const ni = WU_next();
     rows.forEach((r, i) => {

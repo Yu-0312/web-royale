@@ -57,7 +57,7 @@
   // theme
   const rowTh = el('div','wr-row'); const labTh = el('label','wr-lab'); labTh.htmlFor='wr-theme'; add(labTh, '戰場主題', el('em',null,'選填'));
   const inTheme = el('input','wr-in'); inTheme.id='wr-theme'; inTheme.maxLength=20; inTheme.placeholder='例如：夜市、太空站、校園'; inTheme.autocomplete='off';
-  const hintTh = el('div','wr-hint','讓 AI 依主題生成 50 個網頁，例如：夜市、太空站、校園');
+  const hintTh = el('div','wr-hint','輸入主題會優先挑相關的內建網頁，例如：夜市、太空站、校園');
   add(rowTh, labTh, inTheme, hintTh);
   // toggles
   const tg = el('div','wr-tg');
@@ -69,25 +69,19 @@
   add(tg, swSfx.l, swTts.l);
   // buttons
   const btns = el('div','wr-btns');
-  const bAI = btn('✨ AI 生成戰場','wr-btn',()=>start(true)); bAI.disabled = true;
+  const bRand = btn('🎲 隨機戰場（新地圖）','wr-btn',()=>start(true));
   const bQuick = btn('⚡ 今日戰場（快速開始）','wr-btn wr-alt',()=>start(false));
-  const aiNote = el('div','wr-ainote','正在確認 AI 功能…');
-  add(btns, bAI, bQuick, aiNote);
+  const aiNote = el('div','wr-ainote','全部由內建 56 種網頁即時生成，不需要 AI、也不用連網');
+  add(btns, bRand, bQuick, aiNote);
   add(form, rowName, rowP, rowT, rowTh, tg, btns);
   add(win, bar, form);
   add(lobby, hero, win);
   root.appendChild(lobby);
 
-  let U_ai = null;   // null = checking
-  aiAvailable().then(ok=>{
-    U_ai = !!ok; bAI.disabled = !ok;
-    if(ok){ aiNote.textContent = '首次使用會詢問是否允許 AI 生成'; }
-    else { aiNote.textContent = '此環境無法使用 AI 生成，請用今日戰場（內建 56 種網頁）';
-      hintTh.textContent = '今日戰場會優先挑選與主題相關的網頁'; bAI.classList.add('wr-ghost'); bQuick.classList.remove('wr-alt'); }
-  }).catch(()=>{ U_ai=false; bAI.disabled=true; aiNote.textContent='此環境無法使用 AI 生成'; });
+  const U_ai = false;   // 這一版不需要 AI：全部用內建網頁庫
   ttsAvailable().then(ok=>{ if(ok){ swTts.l.classList.remove('wr-hide'); S.settings.tts = prefs.tts; } else { S.settings.tts = false; } }).catch(()=>{});
 
-  function startPrimary(){ if(U_busy) return; start(U_ai===true); }
+  function startPrimary(){ if(U_busy) return; start(false); }
   // Enter starts the game (from inputs or when nothing is focused); buttons handle Enter natively
   addEventListener('keydown', e=>{
     if(e.key!=='Enter' || lobby.classList.contains('wr-hide') || S.phase!=='lobby') return;
@@ -159,7 +153,7 @@
 
   // ---------- generation screen ----------
   let U_gen = null, U_busy = false;
-  const U_TIPS = ['提示：站在黃色跳躍點說「跳」，才會往上跳','提示：站在卡片或平台上說「蹲」，才會往下穿','提示：走近東西說「拿取」，換頁要說「傳送」','提示：語音一直開著，直接說「拿取／跳／蹲／傳送／躲避／吃／丟／格檔」就會動作（🎤 可關）','提示：護甲和補血道具也很重要，別只撿武器',
+  const U_TIPS = ['提示：任何地方喊「跳」就會往上跳，黃色跳躍點只是提示','提示：任何地方喊「蹲」就會往下穿，卡片和平台都穿得過去','提示：看到東西喊「拿取」，要換頁喊「傳送」','提示：語音一直開著，直接說「拿取／跳／蹲／傳送／躲避／吃／丟／格檔」就會動作（🎤 可關）','提示：護甲和補血道具也很重要，別只撿武器',
     '提示：時間到後所有人會被傳送到城區決戰','提示：毒圈會從兩側往中間縮，別待在邊緣'];
   const skip = el('button','wr-skip wr-hide','跳過等待，用已生成的網頁開打'); skip.type='button'; root.appendChild(skip);
   PHASES.gen = {
@@ -168,16 +162,16 @@
       const g = U_gen; if(!g){ navyBg(0); return; }
       const now = U_now(), t = now/1000;
       navyBg(t);
-      const title = g.done ? '戰場生成完成' : g.ai ? 'AI 正在生成戰場…' : '載入今日戰場…';
+      const title = g.done ? '戰場生成完成' : g.rand ? '正在生成隨機戰場…' : '載入今日戰場…';
       txt(title, W/2, 66, 40, '#fff', 900, 'center');
-      const sub = g.theme ? `主題：${g.theme}` : (g.ai ? '50 個全新虛構網頁' : `內建網頁庫 · ${todayKey()}`);
+      const sub = g.theme ? `主題：${g.theme}` : (g.rand ? '50 個全新虛擬網頁' : `內建網頁庫 · ${todayKey()}`);
       txt(sub, W/2, 98, 17, '#8d9bb8', 700, 'center');
       // progress bar
       const bw = 560, bx = W/2-bw/2, by = 114, p = g.shown/50;
       rr(bx,by,bw,14,7); ctx.fillStyle='#1a2238'; ctx.fill();
       if(p>0){ rr(bx,by,Math.max(14,bw*p),14,7); const gr=ctx.createLinearGradient(bx,0,bx+bw,0); gr.addColorStop(0,'#ffd23f'); gr.addColorStop(1,'#ff8a3d'); ctx.fillStyle=gr; ctx.fill(); }
       txt(`${g.n} / 50`, bx+bw+16, by+13, 16, '#ffd23f', 900);
-      if(!g.done && g.ai){ const secs = Math.floor((now-g.start)/1000); txt(`${secs} 秒`, bx-16, by+13, 14, '#8d9bb8', 700, 'right'); }
+      if(!g.done && g.rand){ const secs = Math.floor((now-g.start)/1000); txt(`${secs} 秒`, bx-16, by+13, 14, '#8d9bb8', 700, 'right'); }
       // grid 10 × 5
       const cw=110, ch=92, gap=10, gx=(W-(cw*10+gap*9))/2, gy=150;
       g.shown = 0;
@@ -215,9 +209,8 @@
     }
   };
 
-  async function start(useAI){
+  async function start(rand){
     if(U_busy || S.phase!=='lobby') return;
-    if(useAI && U_ai!==true) return;
     U_busy = true;
     SFX.ensure();
     const name = (inName.value.replace(/\s+/g,' ').trim() || '玩家').slice(0,12);
@@ -227,7 +220,7 @@
     S.settings.tts = prefs.tts && !swTts.l.classList.contains('wr-hide');
     if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
     lobby.classList.add('wr-hide');
-    U_gen = { ai:useAI, theme, n:0, shown:0, themes:[], arrived:[], done:false, doneAt:0, note:'', srcLabel:'', start:U_now() };
+    U_gen = { ai:false, rand:!!rand, theme, n:0, shown:0, themes:[], arrived:[], done:false, doneAt:0, note:'', srcLabel:'', start:U_now() };
     setPhase('gen');
     let lastTick = 0;
     const onProgress = (n, partial) => {
@@ -238,26 +231,21 @@
       g.n = Math.max(g.n, n);
       if(n>prev && now-lastTick>90){ lastTick=now; SFX.play('tick'); }
     };
-    const ctrl = (typeof AbortController!=='undefined') ? new AbortController() : null;
-    let skipT = 0;
-    if(useAI && ctrl){
-      skipT = setTimeout(()=>{ if(U_gen && !U_gen.done) skip.classList.remove('wr-hide'); }, 8000);
-      skip.onclick = () => { SFX.play('click'); skip.classList.add('wr-hide'); ctrl.abort(); };
-    }
-    const res = await generateThemes({ theme, count:50, useAI, onProgress, signal: ctrl ? ctrl.signal : undefined });
-    clearTimeout(skipT); skip.classList.add('wr-hide'); skip.onclick = null;
+    const seedIn = rand ? ((Math.random()*4294967296)>>>0) : 0;   // 隨機戰場：每次不一樣；今日戰場：全站同一天同一份
+    const res = await generateThemes({ theme, count:50, seed:seedIn, onProgress });
+    skip.classList.add('wr-hide'); skip.onclick = null;
     const g = U_gen;
     const now = U_now();
     res.themes.forEach((th,i)=>{ g.themes[i]=th; if(g.arrived[i]===undefined) g.arrived[i]=now; });
     g.n = res.themes.length; g.note = res.note || '';
-    g.srcLabel = res.source==='ai' ? 'AI 生成了 50 個網頁' : res.source==='mixed' ? 'AI 網頁 + 內建網頁' : (theme ? `今日戰場 · 主題「${theme}」` : '今日戰場 · 50 個網頁');
+    g.srcLabel = theme ? `主題「${theme}」· 50 個網頁` : (rand ? '隨機戰場 · 50 個網頁' : '今日戰場 · 50 個網頁');
     // let the last cards pop in, then show 完成
     await U_sleep(Math.max(0, (Math.max(...g.arrived.filter(a=>a!==undefined)) - U_now())) + 300);
     g.done = true; g.doneAt = U_now(); SFX.play('pickup');
     await U_sleep(g.note ? 1700 : 1000);
     U_busy = false;
     if(S.phase!=='gen') return;
-    const seed = useAI ? (Math.random()*4294967296)>>>0 : hashStr(todayKey()+theme);
+    const seed = rand ? seedIn : hashStr(todayKey()+theme);
     U_lastMatch = { players: prefs.players, lootTime: prefs.loot, name };
     U_launch(res.themes, seed);
   }
@@ -277,7 +265,7 @@
     hideAll(); window.__WR_PAUSED = false; U_busy = false;
     for(const k in KEY) KEY[k] = false;
     setPhase('lobby'); lobby.classList.remove('wr-hide');
-    setTimeout(()=>{ try{ (U_ai ? bAI : bQuick).focus({ preventScroll:true }); }catch(e){} }, 0);
+    setTimeout(()=>{ try{ bQuick.focus({ preventScroll:true }); }catch(e){} }, 0);
   }
 
 
